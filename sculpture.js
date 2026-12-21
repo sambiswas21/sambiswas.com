@@ -37,6 +37,7 @@
   var L = [-0.45, 0.65, -0.62], ll = Math.hypot(L[0], L[1], L[2]);
   L = [L[0] / ll, L[1] / ll, L[2] / ll];
   var zbuf = new Float32Array(COLS * ROWS), out = new Array(COLS * ROWS);
+  var occ = new Uint8Array(COLS * ROWS); // 1 where a character is drawn (used by ball.js)
 
   function frame(A, Bang) {
     var cA = Math.cos(A), sA = Math.sin(A), cB = Math.cos(Bang), sB = Math.sin(Bang);
@@ -61,6 +62,7 @@
       var s = 1 + Math.floor((0.08 + 0.92 * Math.max(0, lum)) * (RAMP.length - 2));
       out[idx] = RAMP[s];
     }
+    for (var q = 0; q < occ.length; q++) occ[q] = out[q] === ' ' ? 0 : 1;
     var lines = [];
     for (var r = 0; r < ROWS; r++) lines.push(out.slice(r * COLS, r * COLS + COLS).join(''));
     pre.textContent = lines.join('\n');
@@ -76,7 +78,29 @@
   fit();
   window.addEventListener('resize', fit);
 
-  var A = 0.9, Bang = 0.2, last = 0, raf = 0;
+  // Collision helper for ball.js: is the screen point (x, y) on the sculpture,
+  // and which way does its surface face there? The normal is estimated from
+  // which nearby character cells are filled, so it follows the rotation.
+  window.siteSculpture = {
+    probe: function (x, y) {
+      var r = pre.getBoundingClientRect();
+      if (x < r.left || x >= r.right || y < r.top || y >= r.bottom) return null;
+      var cw = r.width / COLS, chh = r.height / ROWS;
+      var c = Math.floor((x - r.left) / cw), w = Math.floor((y - r.top) / chh);
+      if (!occ[w * COLS + c]) return null;
+      var sx = 0, sy = 0;
+      for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) {
+        var cc = c + dx, rr = w + dy;
+        if (cc < 0 || cc >= COLS || rr < 0 || rr >= ROWS || !occ[rr * COLS + cc]) continue;
+        sx += dx * cw; sy += dy * chh;
+      }
+      var nx = -sx, ny = -sy, l = Math.hypot(nx, ny);
+      if (l < 1e-3) { nx = x - (r.left + r.width / 2); ny = y - (r.top + r.height / 2); l = Math.hypot(nx, ny) || 1; }
+      return { nx: nx / l, ny: ny / l, spin: spinSpeed };
+    }
+  };
+
+  var A = 0.9, Bang = 0.2, last = 0, raf = 0, spinSpeed = 0.011;
   function tick(t) {
     raf = requestAnimationFrame(tick);
     if (t - last < 33) return; // ~30 fps is plenty for text

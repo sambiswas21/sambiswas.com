@@ -38,3 +38,5 @@ a:hover { color: var(--muted); }
   html { scroll-behavior: auto; }
   .more svg, .sculpture { animation: none; }
 }
+
+.balls { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
