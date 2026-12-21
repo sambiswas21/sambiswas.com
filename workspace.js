@@ -119,6 +119,7 @@
     var blob = { iv: b64(iv), ct: b64(ct), t: Date.now() };
     try { localStorage.setItem(store(name), JSON.stringify(blob)); } catch (e) {}
     push(name, blob);
+    queueDigest();
   }
 
   // One line per item: checkbox, the sentence, and a small × at the right edge.
@@ -743,6 +744,50 @@
   }
 
   // the newest copy of another notebook (this device's or the server's)
+  // ----- twice-daily email -----
+  // The sync server writes a short Claude summary email at 11 am and 6 pm
+  // Pacific. It can't read the encrypted notebooks, so after changes (and on
+  // unlock) the site sends it a plain-text summary of all three to work from.
+  var digestTimer = 0;
+  function queueDigest() {
+    if (!SYNC || !tok) return;
+    clearTimeout(digestTimer); digestTimer = setTimeout(sendDigest, 3000);
+  }
+  async function sendDigest() {
+    if (!key || !tok) return;
+    var wk = new Date(Date.now() - 7 * 864e5), two = function (n) { return ('0' + n).slice(-2); };
+    var cutoff = sortable(two(wk.getMonth() + 1) + '/' + two(wk.getDate()) + '/' + two(wk.getFullYear() % 100));
+    var out = ['summary written ' + stamp()];
+    if (!me) { var m0 = await loadSlot('me', { notes: [] }); if (!me) me = m0; }
+    for (var o of ['mumbai', 'la', 'ny']) {
+      var bk = o === current ? { pages: pages, extra: extra } : await otherBook(o);
+      var ex = bk.extra || {};
+      out.push('', '=== ' + NAMES[o] + ' (' + o + ') ===');
+      var open = [];
+      bk.pages.forEach(function (pg) {
+        pg.items.forEach(function (it) { if (it.state !== 'done' && !it.moved) open.push((pg.date || 'undated') + (pg.cal ? ' (day plan)' : '') + ': ' + it.text); });
+      });
+      out.push('open lines:' + (open.length ? '' : ' none')); open.forEach(function (x) { out.push('  [ ] ' + x); });
+      var recent = bk.pages.filter(function (pg) { return pg.date && pg.items.length && sortable(pg.date) >= cutoff; });
+      if (recent.length) { out.push('last week:'); recent.forEach(function (pg) { pageLines(pg, out); }); }
+      if (ex.memory && ex.memory.length) { out.push('memory notes:'); ex.memory.forEach(function (n) { out.push('  - ' + n.t); }); }
+      if (o === 'la' && ex.schedule) {
+        var WN = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+        out.push('class schedule:');
+        ex.schedule.forEach(function (c) { out.push('  ' + c.code + ', ' + WN[c.day] + ' ' + ampm(c.start) + (c.loc ? ', ' + c.loc : '') + ', ' + c.from + ' to ' + c.until); });
+      }
+      if (o === 'ny') {
+        var st = ex.outreach || {}, r = await remote('GET', 'contacts');
+        if (r && r.rows) {
+          out.push('outreach (company | name | status):');
+          r.rows.forEach(function (x) { var k = x[3] ? String(x[3]).toLowerCase() : x[0] + '|' + x[1]; out.push('  ' + x[0] + ' | ' + x[1] + ' | ' + (st[k] || 'to reach')); });
+        }
+      }
+    }
+    if (me && me.notes && me.notes.length) { out.push('', 'about Sam:'); me.notes.forEach(function (n) { out.push('  - ' + n.t); }); }
+    remote('PUT', 'digest-data', JSON.stringify({ text: out.join('\n').slice(0, 60000), t: Date.now() }));
+  }
+
   async function otherBook(name) {
     var mine = local(name), theirs = await remote('GET', name), use = mine;
     if (theirs && theirs.ct && (!mine || (theirs.t || 0) > (mine.t || 0))) use = theirs;
@@ -1065,6 +1110,7 @@
     lock.hidden = true; book.hidden = false; showPage(); placeRails(); input.focus();
     touch(); clearInterval(idleTimer); idleTimer = setInterval(checkIdle, 10000);
     syncIn(name);
+    queueDigest();
   }
 
   function show(name, btn) {
