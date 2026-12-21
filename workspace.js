@@ -82,15 +82,18 @@
   // Opening shows this device's copy at once; the server is asked in the
   // background and its copy replaces the page only if it is newer.
   var fresh = function () { return [{ date: '', items: [] }]; };
+  // A notebook holds its pages plus "extra": per-notebook settings such as the
+  // work notebook's outreach statuses and email template.
   async function decode(o) {
-    if (!o) return fresh();
+    if (!o) return { pages: fresh(), extra: {} };
     try {
       var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv) }, key, unb64(o.ct));
       var data = JSON.parse(dec.decode(pt));
-      if (Array.isArray(data)) return [{ date: '', items: data }];   // older single-list format
-      return data.pages && data.pages.length ? data.pages : fresh();
-    } catch (e) { return fresh(); }
+      if (Array.isArray(data)) return { pages: [{ date: '', items: data }], extra: {} };   // older single-list format
+      return { pages: data.pages && data.pages.length ? data.pages : fresh(), extra: data.extra || {} };
+    } catch (e) { return { pages: fresh(), extra: {} }; }
   }
+  var extra = {};
   function load(name) { return decode(local(name)); }
   var edits = 0;
   async function syncIn(name) {
@@ -104,7 +107,7 @@
       if (current !== name || !key || edits !== before) return;
       var a = document.activeElement;
       if (a && a.classList && a.classList.contains('txt-edit')) return;
-      pages = got; page = pages.length - 1; showPage();
+      pages = got.pages; extra = got.extra; page = pages.length - 1; showPage();
     } else if (mine && (dirty || !theirs || (mine.t || 0) > (theirs.t || 0))) {
       push(name, mine);                             // this device has changes the server missed
     }
@@ -112,7 +115,7 @@
   async function save() {
     var name = current; edits++;
     var iv = crypto.getRandomValues(new Uint8Array(12));
-    var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, enc.encode(JSON.stringify({ pages: pages })));
+    var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, enc.encode(JSON.stringify({ pages: pages, extra: extra })));
     var blob = { iv: b64(iv), ct: b64(ct), t: Date.now() };
     try { localStorage.setItem(store(name), JSON.stringify(blob)); } catch (e) {}
     push(name, blob);
@@ -320,25 +323,81 @@
     // Companies keep the sheet's order (one tab per company), people keep row order.
     return Object.keys(by).map(function (c) { return { name: c, people: by[c] }; });
   }
+  // Outreach status per person, kept (encrypted) in the work notebook.
+  var STATES = ['', 'emailed', 'replied', 'meeting'];
+  var DEFAULT_TPL = {
+    subject: 'Hello from Sam Biswas',
+    body: 'Hi {first},\n\nI\'m Sam, a CS + Business student at USC. I came across your work as {position} at {company} and would love to learn more about what you do.\n\nWould you be open to a quick 15-minute chat in the coming weeks?\n\nBest,\nSam'
+  };
+  function pkey(co, p) { return (p.email || (co + '|' + p.name)).toLowerCase(); }
+  function status(co, p) { return ((extra.outreach || {})[pkey(co, p)]) || ''; }
+  function setStatus(co, p, st) {
+    extra.outreach = extra.outreach || {};
+    if (st) extra.outreach[pkey(co, p)] = st; else delete extra.outreach[pkey(co, p)];
+    save();
+  }
+  function tpl() { return extra.template || DEFAULT_TPL; }
+  function fill(t, co, p) {
+    var first = (p.name || '').split(/\s+/)[0] || 'there';
+    return t.replace(/\{first\}/g, first).replace(/\{name\}/g, p.name || '').replace(/\{company\}/g, co).replace(/\{position\}/g, p.pos || 'your role');
+  }
+  function draftUrl(co, p) {
+    var t = tpl();
+    return 'https://mail.google.com/mail/?authuser=sambiswa@usc.edu&view=cm&fs=1&to=' + encodeURIComponent(p.email) +
+      '&su=' + encodeURIComponent(fill(t.subject, co, p)) + '&body=' + encodeURIComponent(fill(t.body, co, p));
+  }
   function showCompany() {
+    if (tplOn) return;
     cTable.textContent = '';
     var co = companies[cpage];
-    cCompany.textContent = co ? co.name : (lastRows ? 'no contacts yet' : '');
+    cCompany.textContent = '';
     count.textContent = companies.length > 1 ? (cpage + 1) + ' / ' + companies.length : '';
     prev.disabled = cpage <= 0; next.disabled = cpage >= companies.length - 1;
-    if (!co) return;
+    if (!co) { cCompany.textContent = lastRows ? 'no contacts yet' : ''; return; }
+    var reached = co.people.filter(function (p) { return status(co.name, p); }).length;
+    cCompany.appendChild(document.createTextNode(co.name));
+    var tally = document.createElement('span'); tally.className = 'c-tally'; tally.textContent = reached + ' / ' + co.people.length + ' reached';
+    cCompany.appendChild(tally);
     co.people.forEach(function (p) {
       var row = document.createElement('div'); row.className = 'ws-row-c';
       var n = document.createElement('span'); n.className = 'c-name'; n.textContent = p.name; n.title = p.name;
       var r = document.createElement('span'); r.className = 'c-pos'; r.textContent = p.pos; r.title = p.pos;
       var e;
-      if (p.email) { e = document.createElement('a'); e.href = 'mailto:' + p.email; e.textContent = p.email; }
-      else e = document.createElement('span');
-      e.className = 'c-mail'; e.title = p.email;
-      row.appendChild(n); row.appendChild(r); row.appendChild(e);
+      if (p.email) {
+        e = document.createElement('a'); e.href = draftUrl(co.name, p); e.target = '_blank'; e.rel = 'noopener noreferrer';
+        e.textContent = p.email; e.title = 'draft an email to ' + p.name;
+        e.addEventListener('click', function () { if (!status(co.name, p)) { setStatus(co.name, p, 'emailed'); setTimeout(showCompany, 0); } });
+      } else e = document.createElement('span');
+      e.className = 'c-mail';
+      var st = status(co.name, p);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'c-st' + (st ? ' s-' + st : '');
+      b.textContent = st || 'to reach'; b.title = 'click to change status';
+      b.addEventListener('click', function () {
+        setStatus(co.name, p, STATES[(STATES.indexOf(status(co.name, p)) + 1) % STATES.length]); showCompany();
+      });
+      row.appendChild(n); row.appendChild(r); row.appendChild(e); row.appendChild(b);
       cTable.appendChild(row);
     });
   }
+
+  // Template editor: subject + message, with {first} {name} {company} {position}.
+  var tplOn = false, tplBtn = $('wsTpl'), tplBox = $('wsTplBox'), tplSub = $('wsTplSub'), tplBody = $('wsTplBody'), tplTimer = 0;
+  function setTpl(on) {
+    tplOn = on;
+    book.classList.toggle('tpl', on);
+    tplBtn.textContent = on ? 'contacts' : 'template';
+    if (on) {
+      var t = tpl(); tplSub.value = t.subject; tplBody.value = t.body;
+      cCompany.textContent = 'email template'; count.textContent = ''; prev.disabled = next.disabled = true;
+      tplBody.focus();
+    } else showCompany();
+  }
+  function tplChanged() {
+    clearTimeout(tplTimer);
+    tplTimer = setTimeout(function () { extra.template = { subject: tplSub.value, body: tplBody.value }; save(); }, 400);
+  }
+  tplSub.addEventListener('input', tplChanged); tplBody.addEventListener('input', tplChanged);
+  tplBtn.addEventListener('click', function () { if (!turning) setTpl(!tplOn); });
   function cturn(to) {
     if (turning || to === cpage || to < 0 || to >= companies.length) return;
     animateTurn([cCompany, sheetEl], to > cpage ? 1 : -1, function () { cpage = to; showCompany(); });
@@ -357,6 +416,7 @@
   function setContacts(on) {
     contactsOn = on;
     book.classList.toggle('contacts', on);
+    tplBtn.hidden = !on; if (tplOn) { tplOn = false; book.classList.remove('tpl'); tplBtn.textContent = 'template'; }
     cSwitch.textContent = on ? 'notes' : 'contacts';
     clearInterval(cTimer);
     if (on) {
@@ -491,9 +551,9 @@
   async function openBook(name) {
     current = name; title.textContent = NAMES[name];
     Array.prototype.forEach.call(rails, function (r) { r.hidden = r.dataset.for !== name; });
-    cSwitch.hidden = !((name === 'ny' && SYNC) || name === 'mumbai'); contactsOn = false; calOn = false;
+    cSwitch.hidden = !((name === 'ny' && SYNC) || name === 'mumbai'); contactsOn = false; calOn = false; tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl');
     book.classList.remove('contacts'); book.classList.remove('cal'); cSwitch.textContent = name === 'mumbai' ? 'calendar' : 'contacts';
-    pages = await load(name);
+    var got = await load(name); pages = got.pages; extra = got.extra;
     page = pages.length - 1;
     lock.hidden = true; book.hidden = false; showPage(); placeRails(); input.focus();
     touch(); clearInterval(idleTimer); idleTimer = setInterval(checkIdle, 10000);
@@ -512,7 +572,8 @@
     clearInterval(idleTimer); flush();
     clearInterval(cTimer); contactsOn = false; companies = []; lastRows = ''; cpage = 0; cTable.textContent = ''; book.classList.remove('contacts');
     calOn = false; calGrid.textContent = ''; book.classList.remove('cal');
-    key = null; tok = null; items = []; pages = []; page = 0; current = null; list.textContent = ''; input.value = '';
+    tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); tplBtn.textContent = 'template';
+    key = null; tok = null; items = []; pages = []; extra = {}; page = 0; current = null; list.textContent = ''; input.value = '';
     book.hidden = true;
     ws.hidden = true; document.body.style.overflow = ''; pass.value = '';
     if (opener) opener.focus();

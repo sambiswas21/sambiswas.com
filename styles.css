@@ -143,3 +143,22 @@ a:hover { color: var(--muted); }
 .cal-day .marks i { width: 5px; height: 5px; border: 1px solid rgba(236,235,232,.7); border-radius: 50%; }
 .cal-day .marks i.on { background: rgba(236,235,232,.7); }
 .cal-day .marks em { font: 300 10px "JetBrains Mono", monospace; font-style: normal; color: rgba(236,235,232,.45); }
+
+/* Outreach: status per person, tally, email template editor. */
+.ws-switches { display: flex; gap: 22px; }
+.ws-row-c { grid-template-columns: 1fr 1fr 1.25fr 84px; }
+.c-st { justify-self: end; background: none; border: 0; padding: 0; height: 44px; font: 300 12px "JetBrains Mono", monospace; letter-spacing: .06em; color: rgba(236,235,232,.28); cursor: pointer; white-space: nowrap; }
+.c-st:hover, .c-st:focus-visible { color: var(--fg); outline: none; }
+.c-st.s-emailed { color: rgba(236,235,232,.55); }
+.c-st.s-replied { color: rgba(236,235,232,.8); }
+.c-st.s-meeting { color: var(--fg); text-decoration: underline; text-underline-offset: 4px; }
+.c-tally { margin-left: 18px; color: rgba(236,235,232,.35); font-size: 13px; }
+.ws-tpl { display: none; }
+.ws-book.tpl .ws-table { display: none; }
+.ws-book.tpl .ws-sheet { background-image: none; }
+.ws-book.tpl .ws-tpl { display: flex; flex-direction: column; gap: 14px; height: 100%; }
+.ws-tpl input, .ws-tpl textarea { width: 100%; background: none; border: 0; border-bottom: 1px solid rgba(255,255,255,.16); outline: none; color: var(--fg); caret-color: var(--fg); font: 300 22px "Cormorant Garamond", serif; padding: 8px 0; }
+.ws-tpl textarea { flex: 1; min-height: 240px; resize: none; line-height: 44px; border-bottom: 0; padding: 0; background-image: repeating-linear-gradient(transparent 0 43px, rgba(255,255,255,.16) 43px 44px); background-attachment: local; font-size: 20px; }
+.ws-tpl input:focus { border-color: rgba(255,255,255,.4); }
+.ws-tpl-hint { margin: 0; font: 300 12px "JetBrains Mono", monospace; letter-spacing: .04em; color: rgba(236,235,232,.3); }
+@media (max-width: 700px) { .ws-row-c { grid-template-columns: 1fr 1fr 70px; } }

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=JetBrains+Mono:wght@300&display=swap">
-  <link rel="stylesheet" href="styles.css?v=22">
+  <link rel="stylesheet" href="styles.css?v=23">
 </head>
 <body>
   <section id="top" class="hero">
@@ -62,7 +62,10 @@
     <div class="ws-book" id="wsBook" hidden>
       <div class="ws-head">
         <h2 class="ws-title" id="wsTitle"></h2>
-        <button type="button" class="ws-switch" id="wsSwitch" hidden>contacts</button>
+        <span class="ws-switches">
+          <button type="button" class="ws-switch" id="wsTpl" hidden>template</button>
+          <button type="button" class="ws-switch" id="wsSwitch" hidden>contacts</button>
+        </span>
       </div>
       <form class="ws-date" id="wsDateForm" autocomplete="off">
         <label for="wsDate" class="sr">date (mm/dd/yy)</label>
@@ -76,6 +79,11 @@
       <div class="ws-sheet">
         <div class="ws-table" id="wsTable"></div>
         <div class="ws-cal" id="wsCal"></div>
+        <div class="ws-tpl" id="wsTplBox">
+          <input id="wsTplSub" aria-label="email subject" maxlength="200">
+          <textarea id="wsTplBody" aria-label="email message"></textarea>
+          <p class="ws-tpl-hint">{first} {name} {company} {position} are filled in for each person</p>
+        </div>
         <ul class="ws-list" id="wsList"></ul>
         <form class="ws-add" id="wsAdd" autocomplete="off">
           <label for="wsNew" class="sr">new item</label>
@@ -107,10 +115,10 @@
     </div>
   </div>
 
-  <script src="waves.js?v=22"></script>
-  <script src="sculpture.js?v=22"></script>
-  <script src="ripple.js?v=22"></script>
-  <script src="ball.js?v=22"></script>
-  <script src="workspace.js?v=22"></script>
+  <script src="waves.js?v=23"></script>
+  <script src="sculpture.js?v=23"></script>
+  <script src="ripple.js?v=23"></script>
+  <script src="ball.js?v=23"></script>
+  <script src="workspace.js?v=23"></script>
 </body>
 </html>
