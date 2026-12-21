@@ -17,7 +17,7 @@
     p.setAttribute('d', d);
     p.setAttribute('fill', 'none');
     p.setAttribute('stroke', '#ffffff');
-    p.setAttribute('stroke-opacity', (0.06 + 0.32 * Math.max(0, 1 - Math.abs(t - 0.25) * 1.6)).toFixed(3));
+    p.setAttribute('stroke-opacity', (0.05 + 0.26 * Math.max(0, 1 - Math.abs(t - 0.25) * 1.6)).toFixed(3));
     p.setAttribute('stroke-width', '1.4');
     svg.appendChild(p);
   }
