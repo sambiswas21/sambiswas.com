@@ -81,21 +81,21 @@
     if (!ev) return [A];
     var k = T - ev.t0;
     if (!ev.back) {
-      var slide = ease(k / 0.7), fall = Math.min(1, k / 0.9);
+      var slide = ease(k / 1.0), fall = Math.min(1, k / 0.9);
       A.x = mixv(0, -1.35, slide);
-      var by = fall < 1 ? 6.5 * (1 - fall * fall) : Math.abs(Math.sin((k - 0.9) * 9)) * 0.35 * Math.max(0, 1 - (k - 0.9) / 0.6);   // drop, then two small bounces
+      var kb = k - 0.9, by = fall < 1 ? 6.5 * (1 - fall * fall) : 0.28 * Math.exp(-kb * 5) * Math.abs(Math.sin(kb * 7));   // drop, then a soft settling bounce
       B = { x: 1.35, y: by, lean: 0, yaw: 0, s: -1, h: 0, wig: -wig, glad: 0 };
-      var close = ease((k - 1.6) / 0.9), hug = ease((k - 2.2) / 0.8);
+      var close = ease((k - 1.3) / 1.3), hug = ease((k - 2.0) / 1.2);
       A.x = mixv(A.x, -0.98, close); B.x = mixv(B.x, 0.98, close);
       A.yaw = 0.45 * close; B.yaw = -0.45 * close;
       A.lean = -0.12 * hug; B.lean = 0.12 * hug;
       A.h = B.h = hug; A.glad = B.glad = hug;
-      if (hug >= 1) { var rock = Math.sin((k - 3) * 1.6) * 0.06; A.lean += rock; B.lean += rock; }
+      var rock = Math.sin((k - 3.2) * 1.4) * 0.05 * ease((k - 3.2) / 1.0); A.lean += rock; B.lean += rock;
     } else {
-      var p = ease(k / 0.8), up = Math.max(0, k - 0.6);
-      A.x = mixv(-0.98, 0, ease((k - 0.6) / 0.8)); A.yaw = 0.45 * (1 - p); A.h = A.glad = 1 - p;
-      B = { x: 0.98 + 0.3 * p, y: up * up * 6, lean: 0, yaw: -0.45 * (1 - p), s: -1, h: 1 - p, wig: -wig, glad: 1 - p };
-      if (k > 2) { ev = null; return [A]; }
+      var p = ease(k / 1.0), up = Math.max(0, k - 0.7);
+      A.x = mixv(-0.98, 0, ease((k - 0.7) / 1.1)); A.yaw = 0.45 * (1 - p); A.h = A.glad = 1 - p;
+      B = { x: 0.98 + 0.3 * p, y: up * up * 4, lean: 0, yaw: -0.45 * (1 - p), s: -1, h: 1 - p, wig: -wig, glad: 1 - p };
+      if (k > 2.4) { ev = null; return [A]; }
     }
     return B ? [A, B] : [A];
   }
@@ -110,7 +110,13 @@
   var PS = [];
   function scene(x, y, z) {
     var d = 1e9;
-    for (var i = 0; i < PS.length; i++) { var q = local(PS[i], x, y, z); d = i ? smin(d, pip(q[0], q[1], q[2], PS[i].s, PS[i].h, PS[i].wig), 0.12) : pip(q[0], q[1], q[2], PS[i].s, PS[i].h, PS[i].wig); }
+    for (var i = 0; i < PS.length; i++) {
+      // far from this Pip: its bounding sphere is a cheap, safe distance
+      var P = PS[i], bx = x - P.x, by = y - P.y - 0.25, bound = Math.sqrt(bx * bx + by * by + z * z) - 2.3, di;
+      if (bound > 0.25) di = bound;
+      else { var q = local(P, x, y, z); di = pip(q[0], q[1], q[2], P.s, P.h, P.wig); }
+      d = i ? smin(d, di, 0.12) : di;
+    }
     return d;
   }
   function draw() {
@@ -123,20 +129,22 @@
       for (var c = 0; c < COLS; c++) {
         var u = (c - COLS / 2) / (COLS / 2) * span, v = -(r - ROWS / 2) / (ROWS / 2) * span * (ROWS / COLS) * (96 / 58) + 0.1 - bob;
         var px = u * cy + sy * 4, py = v, pz = -u * sy + cy * 4, t = 0, hit = false;
-        for (var i = 0; i < 56; i++) {
+        for (var i = 0; i < 40; i++) {
           var d = scene(px * cy - pz * sy, py, px * sy + pz * cy);
-          if (d < 0.01) { hit = true; break; }
+          if (d < 0.015) { hit = true; break; }
           t += d; px -= sy * d; pz -= cy * d;
           if (t > 9) break;
         }
         if (!hit) { line += ' '; continue; }
         var qx = px * cy - pz * sy, qy = py, qz = px * sy + pz * cy, e = 0.01;
-        var nx = scene(qx + e, qy, qz) - scene(qx - e, qy, qz), ny = scene(qx, qy + e, qz) - scene(qx, qy - e, qz), nz = scene(qx, qy, qz + e) - scene(qx, qy, qz - e);
+        // four samples (tetrahedron) instead of six for the surface direction
+        var a1 = scene(qx + e, qy - e, qz - e), a2 = scene(qx - e, qy - e, qz + e), a3 = scene(qx - e, qy + e, qz - e), a4 = scene(qx + e, qy + e, qz + e);
+        var nx = a1 - a2 - a3 + a4, ny = -a1 - a2 + a3 + a4, nz = -a1 + a2 - a3 + a4;
         var nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
         var lum = 0.15 + 0.85 * (nx * L[0] + ny * L[1] + nz * L[2]);
         // the face of whichever Pip this point belongs to
         var best = 0, bd = 1e9;
-        for (var j = 0; j < PS.length; j++) { var w = local(PS[j], qx, qy, qz), dj = pip(w[0], w[1], w[2], PS[j].s, PS[j].h, PS[j].wig); if (dj < bd) { bd = dj; best = j; } }
+        if (PS.length > 1) for (var j = 0; j < PS.length; j++) { var w = local(PS[j], qx, qy, qz), dj = pip(w[0], w[1], w[2], PS[j].s, PS[j].h, PS[j].wig); if (dj < bd) { bd = dj; best = j; } }
         var lq = local(PS[best], qx, qy, qz), fc = face(lq[0], lq[1], lq[2], PS[best].glad);
         if (fc !== null) lum = fc;
         line += RAMP[1 + Math.floor((0.08 + 0.92 * Math.max(0, Math.min(1, lum))) * (RAMP.length - 2))];
@@ -144,7 +152,7 @@
       out.push(line);
     }
     // a small heart rises between them while they hug
-    var hk = ev && !ev.back ? T - ev.t0 - 3 : -1;
+    var hk = ev && !ev.back ? T - ev.t0 - 3.4 : -1;
     if (hk > 0) {
       var H = ['  @@   @@  ', ' @@@@ @@@@ ', ' @@@@@@@@@ ', '  @@@@@@@  ', '   @@@@@   ', '    @@@    ', '     @     '];
       var top = Math.round(6 - Math.min(hk, 3) * 1.2), left = Math.round(COLS / 2 - 5), fadeCh = hk < 0.5 ? ':' : hk < 1 ? '*' : '#';
@@ -158,13 +166,13 @@
     art.textContent = out.join('\n');
   }
   art.addEventListener('click', function () {
-    if (ev && T - ev.t0 < (ev.back ? 2 : 3)) return;      // let the moment finish
+    if (ev && T - ev.t0 < (ev.back ? 2.4 : 3.4)) return;      // let the moment finish
     ev = { t0: T, back: !!ev };
     if (!raf) raf = requestAnimationFrame(tick);   // plays even with reduced motion: you asked for it
   });
   art.style.cursor = 'pointer';
   var last = 0, still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)');
-  function tick(t) { raf = requestAnimationFrame(tick); if (t - last < 50) return; last = t; T = t / 1000; draw(); }
+  function tick(t) { raf = requestAnimationFrame(tick); if (t - last < 30) return; last = t; T = t / 1000; draw(); }
   // (T runs on the page clock, so a click lines up with the animation)
   function start() { ev = null; T = performance.now() / 1000; draw(); if (!(still && still.matches)) raf = requestAnimationFrame(tick); }
 })();
