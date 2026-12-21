@@ -81,11 +81,14 @@
   function show(name, btn) {
     opener = btn; current = name;
     ws.hidden = false; document.body.style.overflow = 'hidden';
-    if (key) { openBook(name); return; }
     kicker.textContent = NAMES[name]; err.textContent = ''; pass.value = '';
     book.hidden = true; lock.hidden = false; pass.focus();
   }
   function hide() {
+    // Closing locks everything again: the key and the notes are dropped from
+    // memory, so every city click asks for the password afresh.
+    key = null; items = []; current = null; list.textContent = ''; input.value = '';
+    book.hidden = true;
     ws.hidden = true; document.body.style.overflow = ''; pass.value = '';
     if (opener) opener.focus();
   }
