@@ -334,3 +334,7 @@ input.sp-edit.sp-a { font: 300 15px "JetBrains Mono", monospace; text-align: rig
   .sp-tab { margin-left: 4px; }
   .ws-book.spend .ws-spfoot { gap: 18px; }
 }
+/* the small mood knot, centred at the bottom of the page (v=38) */
+.knot2 { grid-column: 1 / -1; justify-self: center; margin: 56px 0 8px; font: 4.8px/1 "JetBrains Mono", monospace; letter-spacing: 0; color: var(--fg); pointer-events: none; user-select: none; transition: opacity 1.2s; }
+@media (max-width: 700px) { .knot2 { font-size: 3.2px; margin-top: 40px; } }
+.knot2 + .fine { margin-top: 28px !important; }

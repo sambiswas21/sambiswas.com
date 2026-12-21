@@ -107,7 +107,7 @@
       if (current !== name || !key || edits !== before) return;
       var a = document.activeElement;
       if (a && a.classList && a.classList.contains('txt-edit')) return;
-      pages = got.pages; extra = got.extra; page = pages.length - 1; showPage();
+      pages = got.pages; extra = got.extra; page = pages.length - 1; showPage(); noteLoad(name);
     } else if (mine && (dirty || !theirs || (mine.t || 0) > (theirs.t || 0))) {
       push(name, mine);                             // this device has changes the server missed
     }
@@ -119,6 +119,23 @@
     var blob = { iv: b64(iv), ct: b64(ct), t: Date.now() };
     try { localStorage.setItem(store(name), JSON.stringify(blob)); } catch (e) {}
     push(name, blob);
+    if (current === name) noteLoad(name);
+  }
+  // For the small knot at the bottom of the homepage (knot2.js): only two
+  // counts per notebook, kept on this device: open lines, and lines carried
+  // over three or more times. Never the lines themselves.
+  function noteLoad(name) {
+    if (!name || !pages) return;
+    var open = 0, moves = {}, live = {};
+    pages.forEach(function (pg) {
+      pg.items.forEach(function (it) {
+        if (it.moved) { if (it.cid) moves[it.cid] = (moves[it.cid] || 0) + 1; return; }
+        if (it.state !== 'done') { open++; if (it.cid) live[it.cid] = 1; }
+      });
+    });
+    var stale = Object.keys(live).filter(function (c) { return moves[c] >= 3; }).length;
+    try { localStorage.setItem('ws-load:' + name, JSON.stringify({ open: open, stale: stale })); } catch (e) {}
+    try { window.dispatchEvent(new Event('ws-load')); } catch (e) {}
   }
 
   // One line per item: checkbox, the sentence, and a small × at the right edge.
@@ -1354,7 +1371,7 @@
     askBtn.hidden = !SYNC; askOn = false; book.classList.remove('ask'); newChat.hidden = true;
     book.classList.remove('contacts'); book.classList.remove('cal'); cSwitch.textContent = name === 'ny' ? 'contacts' : 'calendar';
     var got = await load(name); pages = got.pages; extra = got.extra;
-    page = pages.length - 1;
+    page = pages.length - 1; noteLoad(name);
     lock.hidden = true; book.hidden = false; showPage(); placeRails(); input.focus();
     touch(); clearInterval(idleTimer); idleTimer = setInterval(checkIdle, 10000);
     syncIn(name);
