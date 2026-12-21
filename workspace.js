@@ -313,8 +313,8 @@
       c = c || '—';
       (by[c] = by[c] || []).push({ name: n, pos: String(r[pi] || '').trim(), email: String(r[ei] || '').trim() });
     });
-    return Object.keys(by).sort(function (a, b) { return a.localeCompare(b, undefined, { sensitivity: 'base' }); })
-      .map(function (c) { return { name: c, people: by[c].sort(function (a, b) { return a.name.localeCompare(b.name); }) }; });
+    // Companies keep the sheet's order (one tab per company), people keep row order.
+    return Object.keys(by).map(function (c) { return { name: c, people: by[c] }; });
   }
   function showCompany() {
     cTable.textContent = '';
