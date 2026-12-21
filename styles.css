@@ -73,7 +73,11 @@ a:hover { color: var(--muted); }
 .ws-count { min-width: 44px; text-align: center; font-size: 15px; color: rgba(236,235,232,.38); font-variant-numeric: tabular-nums; }
 .ws-date { height: 40px; display: flex; align-items: center; margin-bottom: 4px; }
 .ws-date input { width: 9ch; height: 36px; background: none; border: 0; border-bottom: 1px solid rgba(255,255,255,.2); outline: none; color: var(--fg); font: 300 16px "JetBrains Mono", monospace; letter-spacing: .06em; padding: 0; }
-.ws-date input::placeholder { color: rgba(236,235,232,.28); }
+.ws-date-box { position: relative; display: inline-block; }
+.ws-date-box[hidden] { display: none; }
+.ws-date-ghost { position: absolute; left: 0; top: 0; height: 36px; line-height: 36px; font: 300 16px "JetBrains Mono", monospace; letter-spacing: .06em; color: rgba(236,235,232,.28); pointer-events: none; white-space: pre; }
+.ws-date-ghost b { font-weight: inherit; color: transparent; }
+.ws-date input { position: relative; line-height: 36px; }
 .ws-date input:focus { border-color: var(--fg); }
 .ws-date-text { background: none; border: 0; padding: 0; min-height: 36px; color: var(--muted); font: 300 16px "JetBrains Mono", monospace; letter-spacing: .06em; cursor: text; }
 .ws-back { min-height: 44px; padding: 0; background: none; border: 0; color: rgba(236,235,232,.38); font: 300 18px "Cormorant Garamond", serif; letter-spacing: .04em; cursor: pointer; }

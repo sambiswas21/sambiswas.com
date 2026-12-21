@@ -15,7 +15,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var ws = $('ws'), lock = $('wsLock'), book = $('wsBook'), form = $('wsForm'), pass = $('wsPass'),
       title = $('wsTitle'), busy = false,
-      dateForm = $('wsDateForm'), dateIn = $('wsDate'), dateText = $('wsDateText'),
+      dateForm = $('wsDateForm'), dateIn = $('wsDate'), ghost = $('wsDateGhost'), dateBox = ghost.parentNode, dateText = $('wsDateText'),
       prev = $('wsPrev'), next = $('wsNext'), count = $('wsCount'),
       add = $('wsAdd'), input = $('wsNew'), list = $('wsList');
   var enc = new TextEncoder(), dec = new TextDecoder();
@@ -75,8 +75,8 @@
   function blank(pg) { return !pg.date && !pg.items.length; }
   function showPage() {
     var pg = pages[page]; items = pg.items;
-    if (pg.date) { dateText.textContent = pg.date; dateText.hidden = false; dateIn.hidden = true; }
-    else { dateIn.value = ''; dateIn.hidden = false; dateText.hidden = true; }
+    if (pg.date) { dateText.textContent = pg.date; dateText.hidden = false; dateBox.hidden = true; }
+    else { dateIn.value = ''; paintGhost(); dateBox.hidden = false; dateText.hidden = true; }
     count.textContent = pages.length > 1 ? (page + 1) + ' / ' + pages.length : '';
     prev.disabled = page === 0;
     next.disabled = page === pages.length - 1 && blank(pg);   // nothing to flip to, and nothing to start a new page from
@@ -100,6 +100,28 @@
     if (m < 1 || m > 12 || day < 1 || day > 31) return null;
     return d.slice(0, 2) + '/' + d.slice(2, 4) + '/' + d.slice(4, 6);
   }
+  // The mm/dd/yy guide stays put: slashes are fixed, digits fill the gaps,
+  // and the faint remainder of the guide shows what is still to type.
+  var MASK = 'mm/dd/yy';
+  function paintGhost() {
+    var v = dateIn.value;
+    ghost.textContent = '';
+    var hiddenPart = document.createElement('b'); hiddenPart.textContent = v;
+    ghost.appendChild(hiddenPart);
+    ghost.appendChild(document.createTextNode(MASK.slice(v.length)));
+  }
+  dateIn.addEventListener('input', function (e) {
+    var d = dateIn.value.replace(/\D/g, '').slice(0, 6);
+    var adding = !(e.inputType && e.inputType.indexOf('delete') === 0);
+    var out = d.slice(0, 2);
+    if (d.length > 2 || (adding && d.length === 2)) out += '/';
+    out += d.slice(2, 4);
+    if (d.length > 4 || (adding && d.length === 4)) out += '/';
+    out += d.slice(4, 6);
+    dateIn.value = out;
+    paintGhost();
+  });
+
   dateForm.addEventListener('submit', function (e) {
     e.preventDefault();
     var v = parseDate(dateIn.value);
@@ -107,10 +129,10 @@
     pages[page].date = v; showPage(); save(); input.focus();
   });
   dateText.addEventListener('click', function () {
-    dateIn.value = pages[page].date; dateText.hidden = true; dateIn.hidden = false; dateIn.focus(); dateIn.select();
+    dateIn.value = pages[page].date; paintGhost(); dateText.hidden = true; dateBox.hidden = false; dateIn.focus(); dateIn.select();
   });
   dateIn.addEventListener('blur', function () {
-    if (pages[page] && pages[page].date && !dateIn.hidden) showPage();   // leave an edit untouched: show the saved date again
+    if (pages[page] && pages[page].date && !dateBox.hidden) showPage();   // leave an edit untouched: show the saved date again
   });
 
   async function openBook(name) {
