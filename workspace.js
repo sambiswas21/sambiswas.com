@@ -626,6 +626,78 @@
   }
   window.addEventListener('resize', placeRails);
 
+  // ----- Touch ID (passkey + PRF) -----
+  // After one password unlock, the password can be sealed on this device with
+  // a key that only the Mac's passkey can produce (WebAuthn PRF). Later, a
+  // city click asks for Touch ID, the passkey unseals the password, and the
+  // usual derivation runs. Nothing biometric reaches the site; the password
+  // stays the fallback.
+  var TKEY = 'ws:touch', touchBtn = $('wsTouch'), heldPw = null;
+  var PRF_SALT = enc.encode('sambiswas.com/workspaces/touch/v1');
+  function touchRec() { try { var o = JSON.parse(localStorage.getItem(TKEY)); return o && o.id && o.ct ? o : null; } catch (e) { return null; } }
+  function rnd(n) { return crypto.getRandomValues(new Uint8Array(n)); }
+  function prfOut(cred) {
+    var x = cred && cred.getClientExtensionResults && cred.getClientExtensionResults();
+    return x && x.prf && x.prf.results && x.prf.results.first;
+  }
+  function prfKey(bytes) { return crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']); }
+  function touchGet(id) {
+    return navigator.credentials.get({ publicKey: {
+      challenge: rnd(32), userVerification: 'required', timeout: 60000,
+      allowCredentials: [{ type: 'public-key', id: unb64(id) }],
+      extensions: { prf: { eval: { first: PRF_SALT } } }
+    } });
+  }
+  function touchReady() {
+    if (!window.PublicKeyCredential || !PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return Promise.resolve(false);
+    return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function () { return false; });
+  }
+  async function touchEnrol() {
+    var pw = heldPw; if (!pw) return;
+    touchBtn.disabled = true;
+    try {
+      var cred = await navigator.credentials.create({ publicKey: {
+        rp: { name: 'sambiswas.com' },
+        user: { id: rnd(16), name: 'sam', displayName: 'sam biswas' },
+        challenge: rnd(32), timeout: 60000,
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' },
+        extensions: { prf: { eval: { first: PRF_SALT } } }
+      } });
+      var id = b64(cred.rawId), out = prfOut(cred);
+      if (!out) {
+        var x = cred.getClientExtensionResults();
+        if (!(x.prf && x.prf.enabled)) throw new Error('no prf');
+        out = prfOut(await touchGet(id));   // some browsers only give the secret on a sign-in
+        if (!out) throw new Error('no prf');
+      }
+      var iv = rnd(12), ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, await prfKey(out), enc.encode(pw));
+      localStorage.setItem(TKEY, JSON.stringify({ id: id, iv: b64(iv), ct: b64(ct) }));
+      touchBtn.textContent = 'touch id on';
+      setTimeout(function () { touchBtn.hidden = true; touchBtn.textContent = 'use touch id'; }, 1600);
+    } catch (e) {
+      touchBtn.textContent = 'not available here';
+      setTimeout(function () { touchBtn.textContent = 'use touch id'; }, 1800);
+    }
+    touchBtn.disabled = false;
+  }
+  // Called straight from the city click, so the browser counts it as the
+  // person's own action. Any failure just leaves the password field.
+  function touchUnlock(name) {
+    var rec = touchRec(); if (!rec || !window.PublicKeyCredential) return;
+    busy = true;
+    touchGet(rec.id).then(async function (cred) {
+      var out = prfOut(cred); if (!out) throw 0;
+      var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(rec.iv) }, await prfKey(out), unb64(rec.ct));
+      var k = await derive(dec.decode(pt));
+      if (!k) { localStorage.removeItem(TKEY); throw 0; }   // password changed: forget the old seal
+      busy = false;
+      if (current !== name || !book.hidden) return;
+      key = k; openBook(name);
+    }).catch(function () { busy = false; if (current === name) pass.focus(); });
+  }
+  touchBtn.addEventListener('click', touchEnrol);
+
   async function openBook(name) {
     current = name; title.textContent = NAMES[name];
     Array.prototype.forEach.call(rails, function (r) { r.hidden = r.dataset.for !== name; });
@@ -642,7 +714,8 @@
     opener = btn; current = name;
     ws.hidden = false; document.body.style.overflow = 'hidden';
     pass.value = '';
-    book.hidden = true; lock.hidden = false; pass.focus();
+    book.hidden = true; lock.hidden = false; touchBtn.hidden = true;
+    if (touchRec()) touchUnlock(name); else pass.focus();
   }
   function hide() {
     // Closing locks everything again: the key and the notes are dropped from
@@ -651,6 +724,7 @@
     clearInterval(cTimer); contactsOn = false; companies = []; lastRows = ''; cpage = 0; cTable.textContent = ''; book.classList.remove('contacts');
     calOn = false; calGrid.textContent = ''; book.classList.remove('cal'); classesEl.hidden = true;
     tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); tplBtn.textContent = 'template';
+    heldPw = null; touchBtn.hidden = true; busy = false;
     key = null; tok = null; items = []; pages = []; extra = {}; page = 0; current = null; list.textContent = ''; input.value = '';
     book.hidden = true;
     ws.hidden = true; document.body.style.overflow = ''; pass.value = '';
@@ -670,11 +744,12 @@
     e.preventDefault();
     if (busy || !pass.value || !window.crypto || !crypto.subtle) return;
     busy = true;
-    var k = await derive(pass.value);
+    var pw = pass.value, k = await derive(pw);
     busy = false; pass.value = '';
     if (!k) { pass.focus(); return; }
     key = k;
     openBook(current);
+    if (!touchRec()) touchReady().then(function (ok) { if (ok && key) { heldPw = pw; touchBtn.hidden = false; } });
   });
 
   add.addEventListener('submit', function (e) {

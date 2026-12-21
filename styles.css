@@ -178,3 +178,6 @@ a:hover { color: var(--muted); }
 .ws-classes .cls-new { position: absolute; top: 100%; left: 0; height: 44px; white-space: nowrap; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; font: 300 12px "JetBrains Mono", monospace; letter-spacing: .04em; color: rgba(236,235,232,.3); opacity: 0; transition: opacity .25s, color .2s; }
 .ws-classes:hover .cls-new, .ws-classes .cls-new:focus-visible { opacity: 1; outline: none; }
 .ws-classes .cls-new:hover { color: rgba(236,235,232,.7); }
+.ws-foot-l { display: flex; align-items: center; gap: 28px; }
+.ws-touch { font-size: 15px; color: rgba(236,235,232,.26); }
+.ws-touch[hidden] { display: none; }
