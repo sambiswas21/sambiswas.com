@@ -697,6 +697,10 @@
     }).catch(function () { busy = false; if (current === name) pass.focus(); });
   }
   touchBtn.addEventListener('click', touchEnrol);
+  // Touch ID only when asked: the fingerprint mark on the lock screen, or
+  // Enter on an empty password field.
+  var touchGo = $('wsTouchGo');
+  touchGo.addEventListener('click', function () { touchUnlock(current); });
 
   async function openBook(name) {
     current = name; title.textContent = NAMES[name];
@@ -715,7 +719,7 @@
     ws.hidden = false; document.body.style.overflow = 'hidden';
     pass.value = '';
     book.hidden = true; lock.hidden = false; touchBtn.hidden = true;
-    if (touchRec()) touchUnlock(name); else pass.focus();
+    touchGo.hidden = !touchRec(); pass.focus();
   }
   function hide() {
     // Closing locks everything again: the key and the notes are dropped from
@@ -742,6 +746,7 @@
   // an empty or wrong password just clears quietly.
   form.addEventListener('submit', async function (e) {
     e.preventDefault();
+    if (!pass.value && touchRec() && !busy) { touchUnlock(current); return; }
     if (busy || !pass.value || !window.crypto || !crypto.subtle) return;
     busy = true;
     var pw = pass.value, k = await derive(pw);

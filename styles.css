@@ -181,3 +181,7 @@ a:hover { color: var(--muted); }
 .ws-foot-l { display: flex; align-items: center; gap: 28px; }
 .ws-touch { font-size: 15px; color: rgba(236,235,232,.26); }
 .ws-touch[hidden] { display: none; }
+.ws-fp { width: 44px; height: 44px; padding: 10px; background: none; border: 0; color: rgba(236,235,232,.35); cursor: pointer; transition: color .2s; }
+.ws-fp svg { width: 100%; height: 100%; display: block; }
+.ws-fp:hover, .ws-fp:focus-visible { color: var(--fg); outline: none; }
+.ws-fp[hidden] { display: none; }
