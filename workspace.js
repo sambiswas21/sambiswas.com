@@ -1363,73 +1363,7 @@
   var touchGo = $('wsTouchGo');
   touchGo.addEventListener('click', function () { touchUnlock(current); });
 
-  // ----- pulse: who has visited the site (opened by drawing an S) -----
-  // The list comes from the sync server, which hands it only to the same
-  // password as the notebooks. It is read here and drawn as plain tables.
-  var pulseEl = $('pulseView'), pulseBody = $('pulseBody'), pulseDays = 30;
-  function pulseAgo(t) {
-    var m = Math.round((Date.now() - t) / 60000);
-    if (m < 1) return 'just now'; if (m < 60) return m + 'm ago';
-    var h = Math.round(m / 60); if (h < 24) return h + 'h ago';
-    return Math.round(h / 24) + 'd ago';
-  }
-  function pulseTable(head, rows, cls) {
-    var t = mk('div', 'pl-table ' + (cls || '')), th = mk('div', 'pl-tr pl-th');
-    head.forEach(function (x) { th.appendChild(mk('span', null, x)); }); t.appendChild(th);
-    if (!rows.length) { var e = mk('div', 'pl-tr pl-empty'); e.appendChild(mk('span', null, 'nothing yet')); t.appendChild(e); }
-    rows.forEach(function (r) { var tr = mk('div', 'pl-tr'); r.forEach(function (x) { tr.appendChild(mk('span', null, String(x))); }); t.appendChild(tr); });
-    return t;
-  }
-  function tally(list, f) {
-    var o = {}; list.forEach(function (h) { var k = f(h); if (k) o[k] = (o[k] || 0) + 1; });
-    return Object.keys(o).map(function (k) { return [k, o[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
-  }
-  function drawPulse(hits) {
-    pulseBody.textContent = '';
-    var now = Date.now(), day = 864e5, start = new Date(); start.setHours(0, 0, 0, 0);
-    var today = hits.filter(function (h) { return h.t >= +start; }).length, week = hits.filter(function (h) { return h.t >= now - 7 * day; }).length;
-    var sum = mk('div', 'pl-sum');
-    [['today', today], ['7 days', week], [pulseDays + ' days', hits.length]].forEach(function (x) {
-      var c = mk('div', 'pl-stat'); c.appendChild(mk('span', 'big', String(x[1]))); c.appendChild(mk('span', 'lbl', x[0])); sum.appendChild(c);
-    });
-    pulseBody.appendChild(sum);
-    // one column of characters per day, oldest on the left
-    var per = []; for (var d = pulseDays - 1; d >= 0; d--) { var a = +start - d * day; per.push(hits.filter(function (h) { return h.t >= a && h.t < a + day; }).length); }
-    var top = Math.max(1, Math.max.apply(null, per)), H = 6, chart = mk('pre', 'pl-chart'), lines = [];
-    for (var r = H; r >= 1; r--) lines.push(per.map(function (n) { var lv = n / top * H; return lv >= r ? '#' : lv >= r - 0.5 && n ? ':' : (r === 1 ? '.' : ' '); }).join(' '));
-    chart.textContent = lines.join('\n'); pulseBody.appendChild(chart);
-    var cap = mk('div', 'pl-cap'); cap.appendChild(mk('span', null, pulseDays + ' days ago')); cap.appendChild(mk('span', null, 'today')); pulseBody.appendChild(cap);
-    var grid = mk('div', 'pl-grid'), n = hits.length || 1;
-    grid.appendChild(pulseTable(['where', 'visits'], tally(hits, function (h) { return [h.c, h.k].filter(Boolean).join(', ') || 'unknown'; }).slice(0, 8)));
-    grid.appendChild(pulseTable(['came from', 'visits'], tally(hits, function (h) { return h.ref || 'direct'; }).slice(0, 8)));
-    var secs = [['about', 'about'], ['get in touch', 'contact'], ['opened a city', 'notebook'], ['tried touch', 'touch']].map(function (x) {
-      var c = hits.filter(function (h) { return (h.s || []).indexOf(x[1]) >= 0; }).length; return [x[0], Math.round(c / n * 100) + '%'];
-    });
-    var mob = hits.filter(function (h) { return h.d === 'm'; }).length, fresh = hits.filter(function (h) { return h.n; }).length;
-    var avg = hits.length ? Math.round(hits.reduce(function (s, h) { return s + (h.sec || 0); }, 0) / hits.length) : 0;
-    secs.push(['on a phone', Math.round(mob / n * 100) + '%'], ['first visit', Math.round(fresh / n * 100) + '%'], ['average stay', avg + 's']);
-    grid.appendChild(pulseTable(['what they did', 'share'], hits.length ? secs : []));
-    pulseBody.appendChild(grid);
-    var recent = hits.slice().sort(function (a, b) { return b.t - a.t; }).slice(0, 25).map(function (h) {
-      return [pulseAgo(h.t), [h.c, h.k].filter(Boolean).join(', ') || 'unknown', h.d === 'm' ? 'phone' : 'computer', (h.s || []).filter(function (x) { return x !== 'top'; }).join(' · ') || 'top only', (h.sec || 0) + 's'];
-    });
-    pulseBody.appendChild(pulseTable(['when', 'where', 'on', 'saw', 'stayed'], recent, 'pl-recent'));
-  }
-  async function openPulse() {
-    try { localStorage.setItem('ws:me', '1'); } catch (e) {}
-    lock.hidden = true; book.hidden = true; pulseEl.hidden = false;
-    pulseBody.textContent = ''; pulseBody.appendChild(mk('p', 'pl-wait', 'reading'));
-    touch(); clearInterval(idleTimer); idleTimer = setInterval(checkIdle, 10000);
-    var r = await remote('GET', 'pulse?days=' + pulseDays);
-    if (current !== 'pulse' || pulseEl.hidden) return;
-    if (!r || !Array.isArray(r.hits)) { pulseBody.textContent = ''; pulseBody.appendChild(mk('p', 'pl-wait', 'could not reach the server')); return; }
-    drawPulse(r.hits);
-  }
-  window.siteWorkspace = { open: function (name) { if (ws.hidden && name === 'pulse') show('pulse', null); } };
-
   async function openBook(name) {
-    if (name === 'pulse') return openPulse();
-    try { localStorage.setItem('ws:me', '1'); } catch (e) {}   // this device is Sam's: its visits are not counted
     current = name; title.textContent = NAMES[name];
     Array.prototype.forEach.call(rails, function (r) { r.hidden = r.dataset.for !== name; });
     cSwitch.hidden = !((name === 'ny' && SYNC) || name === 'mumbai' || name === 'la'); contactsOn = false; calOn = false; tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); classesEl.hidden = true;
@@ -1447,7 +1381,7 @@
     opener = btn; current = name;
     ws.hidden = false; document.body.style.overflow = 'hidden';
     pass.value = '';
-    book.hidden = true; pulseEl.hidden = true; lock.hidden = false; touchBtn.hidden = true;
+    book.hidden = true; lock.hidden = false; touchBtn.hidden = true;
     touchGo.hidden = !touchRec(); pass.focus();
   }
   function hide() {
@@ -1461,7 +1395,7 @@
     heldPw = null; touchBtn.hidden = true; busy = false; fromCal = false;
     askOn = false; asking = false; chat = null; me = null; chatName = null; chatEl.textContent = ''; book.classList.remove('ask'); askBtn.textContent = 'ask'; newChat.hidden = true; carryBtn.hidden = true;
     key = null; tok = null; items = []; pages = []; extra = {}; page = 0; current = null; list.textContent = ''; input.value = '';
-    book.hidden = true; pulseEl.hidden = true; pulseBody.textContent = '';
+    book.hidden = true;
     ws.hidden = true; document.body.style.overflow = ''; pass.value = '';
     if (opener) opener.focus();
   }
