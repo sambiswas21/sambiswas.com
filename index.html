@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=JetBrains+Mono:wght@300&display=swap">
-  <link rel="stylesheet" href="styles.css?v=32">
+  <link rel="stylesheet" href="styles.css?v=33">
 </head>
 <body>
   <section id="top" class="hero">
@@ -87,16 +87,18 @@
           <textarea id="wsTplBody" aria-label="email message"></textarea>
           <p class="ws-tpl-hint">{first} {name} {company} {position} are filled in for each person</p>
         </div>
-        <div class="ws-chat" id="wsChat" aria-live="polite"></div>
         <ul class="ws-list" id="wsList"></ul>
         <form class="ws-add" id="wsAdd" autocomplete="off">
           <label for="wsNew" class="sr">new item</label>
           <input id="wsNew" maxlength="300" enterkeyhint="enter">
         </form>
-        <form class="ws-add ws-askf" id="wsAskForm" autocomplete="off">
-          <label for="wsAskIn" class="sr">ask claude</label>
-          <input id="wsAskIn" maxlength="4000" enterkeyhint="send">
-        </form>
+        <div class="ws-chatbox">
+          <div class="ws-chat" id="wsChat" aria-live="polite"></div>
+          <form class="ws-add ws-askf" id="wsAskForm" autocomplete="off">
+            <label for="wsAskIn" class="sr">ask claude</label>
+            <input id="wsAskIn" maxlength="4000" enterkeyhint="send">
+          </form>
+        </div>
       </div>
       <div class="ws-classes" id="wsClasses" aria-label="classes" hidden></div>
       <input type="file" id="wsIcs" accept=".ics,text/calendar" hidden>
@@ -129,10 +131,10 @@
     </div>
   </div>
 
-  <script src="waves.js?v=32"></script>
-  <script src="sculpture.js?v=32"></script>
-  <script src="ripple.js?v=32"></script>
-  <script src="ball.js?v=32"></script>
-  <script src="workspace.js?v=32"></script>
+  <script src="waves.js?v=33"></script>
+  <script src="sculpture.js?v=33"></script>
+  <script src="ripple.js?v=33"></script>
+  <script src="ball.js?v=33"></script>
+  <script src="workspace.js?v=33"></script>
 </body>
 </html>

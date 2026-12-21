@@ -915,7 +915,7 @@
       chatEl.appendChild(box);
     });
     if (asking) { var w = document.createElement('p'); w.className = 'm-wait'; w.textContent = 'thinking'; chatEl.appendChild(w); }
-    sheetEl.scrollTop = sheetEl.scrollHeight;
+    chatEl.scrollTop = chatEl.scrollHeight;
   }
   async function setAsk(on) {
     if (on && !SYNC) return;
@@ -924,7 +924,6 @@
     askBtn.textContent = on ? 'notes' : 'ask'; newChat.hidden = !on;
     paintCarry();
     if (!on) { showPage(); input.focus(); return; }
-    cCompany.textContent = 'claude';
     drawChat(); askIn.focus();
     if (chatName !== current) {
       var name = current; chatName = name; chat = null; drawChat();

@@ -188,27 +188,28 @@ a:hover { color: var(--muted); }
 /* Carried-over lines: the old copy stays, dimmed, with where it went. */
 .ws-list li.moved .txt { opacity: .42; }
 .ws-list li .mv { flex: none; margin-left: 10px; font: 300 11px "JetBrains Mono", monospace; letter-spacing: .04em; color: rgba(236,235,232,.32); }
-/* Ask Claude: the conversation is written on the ruled lines, 44px each. */
-.ws-chat, .ws-askf { display: none; }
-.ws-book.ask .ws-date, .ws-book.ask .ws-list, .ws-book.ask #wsAdd, .ws-book.ask .ws-pager { display: none; }
-.ws-book.ask .ws-company { display: flex; }
-.ws-book.ask .ws-chat { display: block; }
-.ws-book.ask .ws-askf { display: flex; padding-left: 0; }
-.ws-book.ask .ws-foot { min-height: 44px; }
+/* Ask Claude: a broad white-edged box; the conversation scrolls inside it. */
+.ws-chatbox { display: none; }
+.ws-book.ask .ws-date, .ws-book.ask .ws-list, .ws-book.ask #wsAdd, .ws-book.ask .ws-pager, .ws-book.ask .ws-company { display: none; }
+.ws-book.ask .ws-sheet { background-image: none; display: flex; flex-direction: column; overflow: visible; }
+.ws-book.ask .ws-chatbox { display: flex; flex: 1; min-height: 0; flex-direction: column; align-self: center; width: min(1280px, calc(100vw - 96px)); border: 1px solid rgba(236,235,232,.85); border-radius: 2px; margin: 6px 0 4px; }
+.ws-book.ask .ws-rail, .ws-book.ask ~ .ws-rail, .ws-book.ask .ws-classes { display: none !important; }
+.ws-chat { flex: 1; min-height: 0; overflow: auto; padding: 26px 30px 10px; }
+.ws-askf { display: flex; flex: none; border-top: 1px solid rgba(236,235,232,.22); padding: 0 30px !important; height: 58px; }
+.ws-askf::before { content: "›"; font: 300 13px "JetBrains Mono", monospace; color: rgba(236,235,232,.35); margin-right: 10px; }
+.ws-askf input { font-size: 20px; }
 .ws-chat p { margin: 0; }
-.ws-chat .m-me { font: 300 13px/44px "JetBrains Mono", monospace; letter-spacing: .02em; color: rgba(236,235,232,.45); white-space: pre-wrap; overflow-wrap: anywhere; }
-.ws-chat .m-me::before { content: "› "; color: rgba(236,235,232,.3); }
-.ws-chat .m-c { font: 300 21px/44px "Cormorant Garamond", serif; color: var(--fg); overflow-wrap: anywhere; }
-.ws-chat .m-c p { min-height: 44px; }
+.ws-chat .m-me { font: 300 13px/1.7 "JetBrains Mono", monospace; letter-spacing: .02em; color: rgba(236,235,232,.55); margin: 0 0 14px; text-align: right; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-chat .m-c { font: 300 20px/1.55 "Cormorant Garamond", serif; color: var(--fg); margin: 0 0 26px; max-width: 92%; overflow-wrap: anywhere; }
+.ws-chat .m-c p { margin: 0 0 6px; }
+.ws-chat .m-c p.gap { height: 8px; margin: 0; }
 .ws-chat .m-c p.li { padding-left: 22px; position: relative; }
 .ws-chat .m-c p.li::before { content: "–"; position: absolute; left: 2px; color: rgba(236,235,232,.45); }
-.ws-chat .m-c strong { font-weight: 500; }
+.ws-chat .m-c strong { font-weight: 600; }
 .ws-chat .m-c code { font: 300 15px "JetBrains Mono", monospace; color: rgba(236,235,232,.75); }
 .ws-chat .m-c a { color: var(--fg); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: rgba(236,235,232,.35); }
 .ws-chat .m-c a:hover { text-decoration-color: var(--fg); }
 .ws-chat .m-err { color: rgba(236,235,232,.4); font-size: 17px; }
-.ws-chat .m-hint, .ws-chat .m-wait { font: 300 13px/44px "JetBrains Mono", monospace; letter-spacing: .02em; color: rgba(236,235,232,.3); }
-.ws-chat .m-wait::after { content: "…"; animation: m-dots 1.2s steps(4) infinite; display: inline-block; width: 0; overflow: hidden; vertical-align: bottom; }
-@keyframes m-dots { to { width: 1.2em; } }
-.ws-askf input { font-size: 21px; }
-.ws-book.ask .ws-askf::before { content: "›"; font: 300 13px "JetBrains Mono", monospace; color: rgba(236,235,232,.35); margin-right: 8px; }
+.ws-chat .m-wait { font: 300 13px/1.7 "JetBrains Mono", monospace; letter-spacing: .02em; color: rgba(236,235,232,.35); }
+.ws-chat .m-wait::after { content: "..."; display: inline-block; width: 0; overflow: hidden; vertical-align: bottom; animation: m-dots 1.2s steps(4) infinite; }
+@keyframes m-dots { to { width: 1.8em; } }
