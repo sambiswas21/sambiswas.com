@@ -681,20 +681,34 @@
     head.appendChild(mk('span', 'big', money(tot)));
     head.appendChild(mk('span', 'vs', (diff < 0 ? '−' : '+') + money(Math.abs(diff)) + ' vs last ' + spKind));
     spRevEl.appendChild(head);
+    // a bordered table: category | share | % | amount; the rows share the page's height
+    var table = mk('div', 'sp-table'), th = mk('div', 'sp-th');
+    ['category', 'share', '%', 'amount'].forEach(function (t) { th.appendChild(mk('span', null, t)); });
+    table.appendChild(th);
     var by = sumBy(es);
     CATS.map(function (c) { return c[0]; }).filter(function (k) { return k !== 'other' || by.other; })
       .sort(function (a, b) { return (by[b] || 0) - (by[a] || 0); })
       .forEach(function (k) {
         var v = by[k] || 0, row = mk('button', 'sp-cat' + (v ? '' : ' zero') + (spOpen[k] && v ? ' open' : ''));
         row.type = 'button'; row.setAttribute('aria-expanded', spOpen[k] && v ? 'true' : 'false');
-        var bar = mk('span', 'sp-bar'), fill = mk('i'); fill.style.width = (tot ? v / tot * 100 : 0) + '%'; bar.appendChild(fill);
-        row.appendChild(mk('span', 'n', CAT[k])); row.appendChild(bar);
+        var cell = mk('span', 'sp-share'), bar = mk('span', 'sp-bar'), fill = mk('i');
+        fill.style.width = (tot ? v / tot * 100 : 0) + '%'; bar.appendChild(fill); cell.appendChild(bar);
+        row.appendChild(mk('span', 'n', CAT[k])); row.appendChild(cell);
         row.appendChild(mk('span', 'pct', v ? (Math.round(v / tot * 100) || '<1') + '%' : '–'));
         row.appendChild(mk('span', 'sp-a', v ? money(v) : '$0'));
         if (v) row.addEventListener('click', function () { spOpen[k] = !spOpen[k]; drawSpend(); }); else row.disabled = true;
-        spRevEl.appendChild(row);
-        if (spOpen[k] && v) newest(es.filter(function (e) { return e.c === k; })).forEach(function (e) { spRevEl.appendChild(spRow(e, true)); });
+        table.appendChild(row);
+        if (spOpen[k] && v) newest(es.filter(function (e) { return e.c === k; })).forEach(function (e) {
+          var r = mk('div', 'sp-sub'), what = mk('span', 'w'), amt = mk('span', 'sp-a'), x = mk('button', 'del', '×');
+          what.appendChild(mk('span', 'sp-d', e.d.slice(0, 5))); what.appendChild(mk('span', 'sp-w', e.w));
+          x.type = 'button'; x.setAttribute('aria-label', 'delete: ' + e.w);
+          x.addEventListener('click', function () { var L = spends(), i = L.indexOf(e); if (i >= 0) L.splice(i, 1); save(); drawSpend(); });
+          amt.appendChild(document.createTextNode(money(e.a))); amt.appendChild(x);
+          [what, mk('span'), mk('span'), amt].forEach(function (n) { r.appendChild(n); });
+          table.appendChild(r);
+        });
       });
+    spRevEl.appendChild(table);
   }
   // one spend: date, what, category, amount, ×. Double-click (or double-tap)
   // the words or the amount to change them; click the category to pick another.
