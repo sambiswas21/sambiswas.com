@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=JetBrains+Mono:wght@300;500&display=swap">
-  <link rel="stylesheet" href="styles.css?v=39">
+  <link rel="stylesheet" href="styles.css?v=40">
 </head>
 <body>
   <section id="top" class="hero">
@@ -48,7 +48,7 @@
   </main>
 
   <footer id="contact" class="block contact">
-    <h2>get in touch</h2>
+    <h2>get in <button type="button" class="touch-btn" id="touchBtn">touch</button></h2>
     <div class="links">
       <a href="mailto:sambiswa@usc.edu">email</a>
       <a href="https://www.linkedin.com/in/samiddhbiswas" target="_blank" rel="noopener noreferrer">linkedin</a>
@@ -154,11 +154,26 @@
     <div class="sp-menu" id="spMenu" role="menu" hidden></div>
   </div>
 
-  <script src="waves.js?v=39"></script>
-  <script src="sculpture.js?v=39"></script>
-  <script src="ripple.js?v=39"></script>
-  <script src="ball.js?v=39"></script>
-  <script src="workspace.js?v=39"></script>
-  <script src="knot2.js?v=39"></script>
+  <div class="ws" id="tg" hidden>
+    <div class="ws-lock" id="tgLock">
+      <form class="ws-card" id="tgForm" autocomplete="off">
+        <label for="tgPass">password</label>
+        <input id="tgPass" type="password" inputmode="numeric" autocomplete="off" enterkeyhint="go">
+        <div class="ws-row"><button type="button" class="ws-ghost" data-tclose>close</button></div>
+      </form>
+    </div>
+    <div class="tg-page" id="tgPage" hidden>
+      <pre class="tg-art" id="tgArt" role="img" aria-label="Pip, a small big-eared creature drawn in text characters"></pre>
+      <button type="button" class="ws-back tg-back" data-tclose>back</button>
+    </div>
+  </div>
+
+  <script src="waves.js?v=40"></script>
+  <script src="sculpture.js?v=40"></script>
+  <script src="ripple.js?v=40"></script>
+  <script src="ball.js?v=40"></script>
+  <script src="workspace.js?v=40"></script>
+  <script src="knot2.js?v=40"></script>
+  <script src="touch.js?v=40"></script>
 </body>
 </html>
