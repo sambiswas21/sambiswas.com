@@ -8,15 +8,38 @@
 //
 // Needs one KV namespace bound as NOTES. For the contacts view it also needs
 // two secrets: SHEET_URL (the sheet's Apps Script web app, ending in /exec)
-// and SHEET_KEY (the key written in that script).
+// and SHEET_KEY (the key written in that script). For "ask Claude" it needs
+// the secret ANTHROPIC_API_KEY; the browser sends the conversation, this
+// server adds the key and fixed settings, and passes Claude's reply back.
 const ORIGINS = ['https://sambiswas.com', 'https://www.sambiswas.com'];
 const BOOKS = ['mumbai', 'la', 'ny'];
+// encrypted stores: the notebooks, Claude's shared memory, one conversation per notebook
+const STORES = [...BOOKS, 'me', ...BOOKS.map(b => 'chat-' + b)];
+const ASKS_PER_DAY = 300;
+const TOOLS = [
+  { type: 'web_search_20260318', name: 'web_search', max_uses: 3 },
+  {
+    name: 'remember',
+    description: 'Save a short memory note that you will see in future conversations. about="me" for things about Sam that matter in every notebook; about="here" for things specific to this notebook.',
+    input_schema: { type: 'object', properties: { about: { type: 'string', enum: ['me', 'here'] }, note: { type: 'string', description: 'One short sentence.' } }, required: ['about', 'note'] },
+  },
+  {
+    name: 'forget',
+    description: 'Remove a memory note that is wrong or out of date. Give the note text as it appears in memory.',
+    input_schema: { type: 'object', properties: { about: { type: 'string', enum: ['me', 'here'] }, note: { type: 'string' } }, required: ['about', 'note'] },
+  },
+  {
+    name: 'add_lines',
+    description: 'Add checklist lines to a dated page of this notebook. Use only when Sam asks to add, plan or schedule something.',
+    input_schema: { type: 'object', properties: { lines: { type: 'array', items: { type: 'string' } }, date: { type: 'string', description: 'mm/dd/yy; defaults to today' } }, required: ['lines'] },
+  },
+];
 
 function cors(req) {
   const o = req.headers.get('Origin');
   return {
     'Access-Control-Allow-Origin': ORIGINS.includes(o) ? o : ORIGINS[0],
-    'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin',
@@ -34,7 +57,7 @@ export default {
     const reply = (body, status) => new Response(body, { status, headers: { ...h, 'Content-Type': 'application/json' } });
 
     const name = new URL(req.url).pathname.replace(/^\/+/, '');
-    if (!BOOKS.includes(name) && name !== 'contacts') return reply('{}', 404);
+    if (!STORES.includes(name) && name !== 'contacts' && name !== 'ask') return reply('{}', 404);
 
     const tok = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
     if (!/^[0-9a-f]{64}$/.test(tok)) return reply('{}', 401);
@@ -50,13 +73,48 @@ export default {
       if (!j || !Array.isArray(j.rows)) return reply('{}', 502);
       return reply(JSON.stringify({ rows: j.rows }), 200);
     }
+    if (name === 'ask') {
+      if (req.method !== 'POST') return reply('{}', 405);
+      if (!env.ANTHROPIC_API_KEY) return reply('{"error":"ask is not set up yet (no ANTHROPIC_API_KEY)"}', 503);
+      const day = 'asks:' + new Date().toISOString().slice(0, 10);
+      const used = +(await env.NOTES.get(day)) || 0;
+      if (used >= ASKS_PER_DAY) return reply('{"error":"daily limit reached"}', 429);
+      await env.NOTES.put(day, String(used + 1), { expirationTtl: 172800 });
+      const raw = await req.text();
+      if (raw.length > 4_000_000) return reply('{"error":"conversation too long"}', 413);
+      let b; try { b = JSON.parse(raw); } catch (e) { return reply('{"error":"bad request"}', 400); }
+      if (typeof b.system !== 'string' || !Array.isArray(b.messages) || !b.messages.length) return reply('{"error":"bad request"}', 400);
+      const payload = {
+        model: 'claude-opus-5-5',
+        max_tokens: 16000,
+        system: b.system,
+        messages: b.messages,
+        tools: TOOLS,
+        thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
+        output_config: { effort: 'medium' },
+        cache_control: { type: 'ephemeral' },
+        fallbacks: 'default',
+      };
+      if (typeof b.container === 'string') payload.container = b.container;
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': env.ANTHROPIC_API_KEY,
+          'anthropic-version': '2026-10-21',
+          'anthropic-beta': 'server-side-fallback-2026-07-01,thinking-binding-controls-2026-08-01',
+        },
+        body: JSON.stringify(payload),
+      });
+      return new Response(await r.text(), { status: r.status, headers: { ...h, 'Content-Type': 'application/json' } });
+    }
     if (req.method === 'GET') {
       const v = await env.NOTES.get('book:' + name);
       return v ? reply(v, 200) : reply('{}', 404);
     }
     if (req.method === 'PUT') {
       const body = await req.text();
-      if (body.length > 1_000_000) return reply('{}', 413);
+      if (body.length > (name.startsWith('chat-') ? 4_000_000 : 1_000_000)) return reply('{}', 413);
       let o; try { o = JSON.parse(body); } catch (e) { return reply('{}', 400); }
       if (typeof o.iv !== 'string' || typeof o.ct !== 'string' || typeof o.t !== 'number') return reply('{}', 400);
       await env.NOTES.put('book:' + name, JSON.stringify({ iv: o.iv, ct: o.ct, t: o.t }));

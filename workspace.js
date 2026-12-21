@@ -132,7 +132,7 @@
       if (it.state === 'done') li.className = 'done';
       var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = it.state === 'done';
       cb.setAttribute('aria-label', 'done: ' + it.text);
-      cb.addEventListener('change', function () { it.state = cb.checked ? 'done' : 'open'; render(); save(); });
+      cb.addEventListener('change', function () { var st = cb.checked ? 'done' : 'open'; copies(it).forEach(function (c) { c.state = st; }); render(); save(); });
       var t = document.createElement('span'); t.className = 'txt'; t.textContent = it.text; t.title = it.text;
       t.addEventListener('click', function () {
         if (dragged) return;
@@ -142,11 +142,67 @@
       });
       var del = document.createElement('button'); del.type = 'button'; del.className = 'del'; del.textContent = '×';
       del.setAttribute('aria-label', 'delete: ' + it.text);
-      del.addEventListener('click', function () { items.splice(i, 1); render(); save(); input.focus(); });
-      li.appendChild(cb); li.appendChild(t); li.appendChild(del);
+      del.addEventListener('click', function () { removeAll(it); render(); save(); input.focus(); });
+      li.appendChild(cb); li.appendChild(t);
+      if (it.moved) {
+        li.classList.add('moved');
+        var mv = document.createElement('span'); mv.className = 'mv'; mv.textContent = '→ ' + it.moved.slice(0, 5);
+        mv.title = 'carried over to ' + it.moved; li.appendChild(mv);
+      }
+      li.appendChild(del);
       list.appendChild(li);
     });
   }
+
+  // ----- carry over -----
+  // Unticked lines on earlier dated pages of the main notebook (not days made
+  // from the calendar) can be moved onto today's page in one click. The old
+  // line stays, dimmed, with where it went; all copies share an id, so ticking,
+  // editing or deleting any one of them does the same to every copy.
+  var carryBtn = $('wsCarry');
+  function rid() { return hex(crypto.getRandomValues(new Uint8Array(6))); }
+  function sortable(d) { return d.slice(6) + d.slice(0, 2) + d.slice(3, 5); }
+  function copies(it) {
+    if (!it.cid) return [it];
+    var out = []; pages.forEach(function (pg) { pg.items.forEach(function (x) { if (x.cid === it.cid) out.push(x); }); });
+    return out;
+  }
+  function removeAll(it) {
+    pages.forEach(function (pg) {
+      for (var k = pg.items.length - 1; k >= 0; k--) if (pg.items[k] === it || (it.cid && pg.items[k].cid === it.cid)) pg.items.splice(k, 1);
+    });
+  }
+  function carryList() {
+    var t = sortable(today()), out = [];
+    pages.forEach(function (pg) {
+      if (pg.cal || !pg.date || sortable(pg.date) >= t) return;
+      pg.items.forEach(function (it) { if (it.state !== 'done' && !it.moved) out.push(it); });
+    });
+    return out;
+  }
+  // today's page of the main notebook, made if needed (the empty page at the end is reused)
+  function mainPage(d) {
+    var i = pages.findIndex(function (pg) { return pg.date === d && !pg.cal; });
+    if (i >= 0) return i;
+    var last = pages[pages.length - 1];
+    if (last && !last.date && !last.items.length) { last.date = d; delete last.auto; return pages.length - 1; }
+    pages.push({ date: d, items: [] }); return pages.length - 1;
+  }
+  function carryOver() {
+    var list = carryList(); if (!list.length) return;
+    var t = today(), i = mainPage(t), tp = pages[i];
+    list.forEach(function (it) {
+      it.cid = it.cid || rid(); it.moved = t;
+      if (!tp.items.some(function (x) { return x.cid === it.cid; })) tp.items.push({ text: it.text, state: 'open', at: Date.now(), cid: it.cid });
+    });
+    save();
+    if (i === page) showPage(); else animateTurn([dateForm, sheetEl], i > page ? 1 : -1, function () { page = i; showPage(); });
+  }
+  function paintCarry() {
+    var n = (calOn || contactsOn || askOn) ? 0 : carryList().length;
+    carryBtn.hidden = !n; carryBtn.textContent = 'carry over ' + n;
+  }
+  carryBtn.addEventListener('click', carryOver);
 
   // ----- edit a line in place -----
   function edit(li, t, it) {
@@ -157,7 +213,7 @@
     function finish(keep) {
       if (done) return; done = true;
       var v = f.value.trim();
-      if (keep && v && v !== it.text) { it.text = v; save(); }
+      if (keep && v && v !== it.text) { copies(it).forEach(function (c) { c.text = v; }); save(); }
       render();
     }
     f.addEventListener('keydown', function (e) {
@@ -243,7 +299,7 @@
     count.textContent = pages.length > 1 ? (page + 1) + ' / ' + pages.length : '';
     prev.disabled = page === 0;
     next.disabled = page === pages.length - 1 && blank(pg);   // nothing to flip to, and nothing to start a new page from
-    render();
+    render(); paintCarry();
     if (contactsOn) showCompany();   // the contacts view owns the pager while it is open
     if (calOn) drawCal();
     showClasses(calOn ? null : pg.date);
@@ -287,13 +343,13 @@
     page = Math.max(0, Math.min(to, pages.length - 1));
     showPage(); save();
   }
-  prev.addEventListener('click', function () { if (!contactsOn && !calOn) turn(page - 1); });
-  next.addEventListener('click', function () { if (!contactsOn && !calOn) turn(page + 1); });
+  prev.addEventListener('click', function () { if (!contactsOn && !calOn && !askOn) turn(page - 1); });
+  next.addEventListener('click', function () { if (!contactsOn && !calOn && !askOn) turn(page + 1); });
 
   // Keyboard: left/right arrows flip pages (unless you are typing in a line
   // that has text), Esc goes back to the homepage.
   ws.addEventListener('keydown', function (e) {
-    if (book.hidden || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (book.hidden || askOn || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
     var a = document.activeElement;
     if (a && a.tagName === 'INPUT' && a.type !== 'checkbox' && a.value && a !== dateIn) return;
     if (a === dateIn && a.value && a.value !== today()) return;
@@ -427,6 +483,7 @@
   }
   cSwitch.addEventListener('click', function () {
     if (turning) return;
+    if (askOn) setAsk(false);
     if (current === 'mumbai' || current === 'la') setCalendar(!calOn); else setContacts(!contactsOn);
   });
 
@@ -472,7 +529,7 @@
   }
   function openDay(k) {
     var i = pages.findIndex(function (pg) { return pg.date === k; });
-    if (i < 0) { pages.push({ date: k, items: [], auto: true }); i = pages.length - 1; }
+    if (i < 0) { pages.push({ date: k, items: [], auto: true, cal: true }); i = pages.length - 1; }
     page = i; setCalendar(false);
   }
   function calTurn(dir) {
@@ -626,6 +683,241 @@
   }
   window.addEventListener('resize', placeRails);
 
+  // ----- ask Claude -----
+  // A conversation per notebook, talking to Claude through the sync server
+  // (which holds the API key). Claude sees this notebook (its pages, plus the
+  // contacts in work and the class schedule in school) and two sets of
+  // memory notes it keeps itself: ones about Sam, shared by all three
+  // notebooks, and ones for this notebook alone. Conversations and memory are
+  // encrypted like the notes before they are stored or synced.
+  var askOn = false, asking = false, chat = null, me = null, chatName = null;
+  var askBtn = $('wsAsk'), newChat = $('wsNewChat'), chatEl = $('wsChat'), askForm = $('wsAskForm'), askIn = $('wsAskIn');
+  var ROLE = {
+    mumbai: 'This is the PERSONAL notebook (Mumbai): personal life, goals, habits, health, people, the day-to-day. Its pages include days opened from a month calendar.',
+    la: 'This is the SCHOOL notebook (Los Angeles): USC coursework, classes, deadlines, exams, clubs. The class schedule from the USC calendar comes with the notebook.',
+    ny: 'This is the WORK notebook (New York): internships, recruiting, investing, startup and outreach work. It comes with Sam\'s outreach contacts (one list per company, each person with a status) and the email template Sam uses for outreach.'
+  };
+  function sysPrompt(name) {
+    return [
+      'You are Claude, built into the private workspace on Sam Biswas\'s website. Sam is 21, studies CS + Business at USC, is an angel investor, and splits life between Mumbai, Los Angeles and New York. The workspace has three password-locked notebooks, one per city, and you are talking to Sam inside one of them.',
+      ROLE[name],
+      'Each turn, Sam\'s message may start with a <notebook> block: the current state of this notebook (dated checklist pages, [x] = done, [ ] = open, "carried to" = moved to a later page) and your memory notes. It is sent again only when something changed, so the latest one is current. Each message is stamped with Sam\'s local date and time.',
+      'Talk with Sam the way a sharp, warm colleague who knows them well would. Use what is in the notebook and your memory: notice patterns (things that keep getting carried over, what usually gets done, busy days, recurring people), connect dots, and be direct. When something is ambiguous, make the most likely reading and say so briefly.',
+      'Memory: you keep notes across conversations with the remember and forget tools. Save durable things worth knowing next time: facts about Sam, preferences, goals, people and relationships, decisions, and patterns you notice. Use about="me" for things about Sam that matter in every notebook, and about="here" for things specific to this notebook. Keep each note to one short sentence, don\'t save what the notebook already records, and update rather than duplicate (forget the old note, then remember the new one). Do this quietly; mention it only if Sam asks.',
+      'add_lines puts checklist lines on a dated page of this notebook. Use it only when Sam asks you to add, plan or schedule something, then say what you added.',
+      'Use web search when the answer depends on current information.',
+      'Email drafts: give the draft text, then a Gmail link Sam can click, in this exact form with each value URL-encoded: [open in gmail](https://mail.google.com/mail/?authuser=sambiswa@usc.edu&view=cm&fs=1&to=EMAIL&su=SUBJECT&body=BODY). For outreach, follow Sam\'s template unless asked otherwise.',
+      'Formatting: replies show on a ruled notebook page, so write short plain paragraphs. Use "- " bullets and **bold** sparingly, and markdown links. No headings, tables or code blocks. Keep answers brief unless Sam asks for depth.'
+    ].join('\n\n');
+  }
+  function stamp() {
+    return new Date().toLocaleString('en-US', { weekday: 'short', month: '2-digit', day: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  }
+
+  // encrypted side stores: "me" (shared memory) and "chat-<city>"
+  async function sealObj(o) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, enc.encode(JSON.stringify(o)));
+    return { iv: b64(iv), ct: b64(ct), t: Date.now() };
+  }
+  async function openObj(b) {
+    try { return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(b.iv) }, key, unb64(b.ct)))); } catch (e) { return null; }
+  }
+  function putBlob(name, blob) {
+    if (!SYNC || !tok) return;
+    fetch(SYNC.replace(/\/$/, '') + '/' + name, { method: 'PUT', body: JSON.stringify(blob), headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' } }).catch(function () {});
+  }
+  async function loadSlot(name, dflt) {
+    var mine = local(name), theirs = await remote('GET', name), use = mine;
+    if (theirs && theirs.ct && (!mine || (theirs.t || 0) > (mine.t || 0))) { use = theirs; try { localStorage.setItem(store(name), JSON.stringify(theirs)); } catch (e) {} }
+    else if (mine && (!theirs || !theirs.ct || (mine.t || 0) > (theirs.t || 0))) putBlob(name, mine);
+    return (use && await openObj(use)) || dflt;
+  }
+  async function saveSlot(name, obj) {
+    if (!key) return;
+    var blob = await sealObj(obj);
+    try { localStorage.setItem(store(name), JSON.stringify(blob)); } catch (e) {}
+    putBlob(name, blob);
+  }
+
+  // what Claude is shown about this notebook
+  async function snapshot(name) {
+    var out = [], st = extra.outreach || {};
+    pages.forEach(function (pg) {
+      if (!pg.items.length) return;
+      out.push('page ' + (pg.date || 'undated') + (pg.cal ? ' (calendar day)' : '') + ':');
+      pg.items.forEach(function (it) { out.push('  [' + (it.state === 'done' ? 'x' : ' ') + '] ' + it.text + (it.moved ? ' (carried to ' + it.moved + ')' : '')); });
+    });
+    if (!out.length) out.push('(no lines yet)');
+    if (name === 'ny') {
+      var r = await remote('GET', 'contacts');
+      if (r && r.rows) {
+        out.push('', 'outreach contacts (company | name | position | email | status):');
+        r.rows.forEach(function (x) {
+          var k = x[3] ? String(x[3]).toLowerCase() : x[0] + '|' + x[1];
+          out.push('  ' + x.join(' | ') + ' | ' + (st[k] || 'to reach'));
+        });
+      }
+      var tp = extra.template || DEFAULT_TPL;
+      out.push('', 'email template:', '  subject: ' + tp.subject, '  body: ' + tp.body.replace(/\n/g, '\n        '));
+    }
+    if (name === 'la' && extra.schedule) {
+      var WN = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+      out.push('', 'class schedule:');
+      extra.schedule.forEach(function (c) { out.push('  ' + c.code + (c.title ? ' (' + c.title + ')' : '') + ', ' + WN[c.day] + ' ' + ampm(c.start) + (c.end ? '-' + ampm(c.end) : '') + (c.loc ? ', ' + c.loc : '') + ', ' + c.from + ' to ' + c.until); });
+    }
+    out.push('', 'memory about Sam (all notebooks):');
+    (me.notes.length ? me.notes : [{ t: '(none yet)' }]).forEach(function (n) { out.push('  - ' + n.t); });
+    out.push('memory for this notebook:');
+    var here = extra.memory || [];
+    (here.length ? here : [{ t: '(none yet)' }]).forEach(function (n) { out.push('  - ' + n.t); });
+    return out.join('\n');
+  }
+
+  // tools Claude can use in the browser (web search runs on Anthropic's side)
+  function runTool(b) {
+    var a = b.input || {}, list = a.about === 'me' ? me.notes : (extra.memory = extra.memory || []);
+    if (b.name === 'remember') {
+      var t = String(a.note || '').trim(); if (!t) return 'empty note';
+      list.push({ t: t.slice(0, 300), at: today() }); if (list.length > 200) list.shift();
+      if (a.about === 'me') saveSlot('me', me); else save();
+      return 'saved';
+    }
+    if (b.name === 'forget') {
+      var want = String(a.note || '').trim().toLowerCase();
+      var i = list.findIndex(function (n) { return n.t.toLowerCase() === want; });
+      if (i < 0) i = list.findIndex(function (n) { return want && n.t.toLowerCase().indexOf(want) >= 0; });
+      if (i < 0) return 'no such note';
+      list.splice(i, 1);
+      if (a.about === 'me') saveSlot('me', me); else save();
+      return 'removed';
+    }
+    if (b.name === 'add_lines') {
+      var d = (a.date && parseDate(String(a.date))) || today(), lines = (a.lines || []).map(function (x) { return String(x).trim().slice(0, 300); }).filter(Boolean);
+      if (!lines.length) return 'nothing to add';
+      var pg = pages[mainPage(d)];
+      lines.forEach(function (x) { pg.items.push({ text: x, state: 'open', at: Date.now() }); });
+      save();
+      return 'added ' + lines.length + ' line(s) to ' + d;
+    }
+    return 'unknown tool';
+  }
+
+  function callClaude(body) {
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = ctl && setTimeout(function () { ctl.abort(); }, 180000);
+    return fetch(SYNC.replace(/\/$/, '') + '/ask', {
+      method: 'POST', body: JSON.stringify(body), signal: ctl && ctl.signal,
+      headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' }
+    }).then(function (r) { return r.json().then(function (j) { return r.ok ? j : { error: (j && j.error && (j.error.message || j.error)) || ('error ' + r.status) }; }); })
+      .catch(function () { return { error: 'could not reach the server' }; })
+      .finally(function () { clearTimeout(timer); });
+  }
+
+  async function ask(text) {
+    var name = current, start = chat.msgs.length, container = null, said = [];
+    var snap = await snapshot(name), h = hex(await crypto.subtle.digest('SHA-256', enc.encode(snap)));
+    var content = [];
+    if (h !== chat.snap) content.push({ type: 'text', text: '<notebook>\n' + snap + '\n</notebook>' });
+    content.push({ type: 'text', text: '[' + stamp() + '] ' + text });
+    chat.msgs.push({ role: 'user', content: content });
+    var err = null;
+    for (var n = 0; n < 12; n++) {
+      var res = await callClaude({ system: sysPrompt(name), messages: chat.msgs, container: container || undefined });
+      if (current !== name || !key) return;
+      if (!res || res.error || !res.content) { err = (res && res.error) || 'no answer'; break; }
+      chat.msgs.push({ role: 'assistant', content: res.content });
+      if (res.container && res.container.id) container = res.container.id;
+      res.content.forEach(function (b) { if (b.type === 'text' && b.text.trim()) said.push(b.text.trim()); });
+      if (res.stop_reason === 'pause_turn') continue;
+      if (res.stop_reason === 'refusal') { said.push('(Claude declined to answer that one.)'); break; }
+      if (res.stop_reason === 'tool_use') {
+        var results = res.content.filter(function (b) { return b.type === 'tool_use'; })
+          .map(function (b) { return { type: 'tool_result', tool_use_id: b.id, content: runTool(b) }; });
+        chat.msgs.push({ role: 'user', content: results });
+        continue;
+      }
+      break;
+    }
+    if (err || !said.length) {
+      chat.msgs.length = start;          // undo the whole turn; history stays as it was
+      chat.log.push({ r: 'c', t: '(' + (err || 'no answer') + ')', e: 1 });
+    } else {
+      chat.snap = h;
+      chat.log.push({ r: 'c', t: said.join('\n\n') });
+    }
+    // a long conversation starts over; memory notes carry what matters
+    if (chat.msgs.length > 80 || JSON.stringify(chat.msgs).length > 700000) { chat.msgs = []; chat.snap = ''; }
+    if (chat.log.length > 60) chat.log = chat.log.slice(-60);
+    saveSlot('chat-' + name, chat);
+  }
+
+  // light markdown onto ruled lines: paragraphs, "- " bullets, **bold**, `code`, links
+  function inline(el, s) {
+    var re = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)|(https?:\/\/[^\s)<]+)/g, at = 0, m;
+    while ((m = re.exec(s))) {
+      if (m.index > at) el.appendChild(document.createTextNode(s.slice(at, m.index)));
+      var n;
+      if (m[1]) { n = document.createElement('strong'); n.textContent = m[1]; }
+      else if (m[2]) { n = document.createElement('code'); n.textContent = m[2]; }
+      else { n = document.createElement('a'); n.href = m[4] || m[5]; n.textContent = m[3] || m[5]; n.target = '_blank'; n.rel = 'noopener noreferrer'; }
+      el.appendChild(n); at = re.lastIndex;
+    }
+    if (at < s.length) el.appendChild(document.createTextNode(s.slice(at)));
+  }
+  function drawChat() {
+    chatEl.textContent = '';
+    if (!chat || !chat.log.length) {
+      var e = document.createElement('p'); e.className = 'm-hint';
+      e.textContent = chat ? 'ask anything. claude knows this notebook and remembers you.' : 'opening…';
+      chatEl.appendChild(e);
+    }
+    (chat ? chat.log : []).forEach(function (m) {
+      var box = document.createElement('div'); box.className = m.r === 'me' ? 'm-me' : 'm-c' + (m.e ? ' m-err' : '');
+      if (m.r === 'me') { box.textContent = m.t; }
+      else m.t.split('\n').forEach(function (ln) {
+        var p = document.createElement('p'), b = /^\s*(?:[-*•]|\d+\.)\s+/.exec(ln);
+        ln = ln.replace(/^#+\s*/, '');
+        if (b) { p.className = 'li'; ln = ln.slice(b[0].length); }
+        if (!ln.trim()) p.className = 'gap'; else inline(p, ln);
+        box.appendChild(p);
+      });
+      chatEl.appendChild(box);
+    });
+    if (asking) { var w = document.createElement('p'); w.className = 'm-wait'; w.textContent = 'thinking'; chatEl.appendChild(w); }
+    sheetEl.scrollTop = sheetEl.scrollHeight;
+  }
+  async function setAsk(on) {
+    if (on && !SYNC) return;
+    if (on) { if (calOn) setCalendar(false); if (contactsOn) setContacts(false); }
+    askOn = on; book.classList.toggle('ask', on);
+    askBtn.textContent = on ? 'notes' : 'ask'; newChat.hidden = !on;
+    paintCarry();
+    if (!on) { showPage(); input.focus(); return; }
+    cCompany.textContent = 'claude';
+    drawChat(); askIn.focus();
+    if (chatName !== current) {
+      var name = current; chatName = name; chat = null; drawChat();
+      var got = await Promise.all([me ? me : loadSlot('me', { notes: [] }), loadSlot('chat-' + name, { msgs: [], log: [], snap: '' })]);
+      if (current !== name || !key) return;
+      me = got[0]; me.notes = me.notes || []; chat = got[1]; chat.msgs = chat.msgs || []; chat.log = chat.log || [];
+      if (askOn) drawChat();
+    }
+  }
+  askBtn.addEventListener('click', function () { if (!turning) setAsk(!askOn); });
+  newChat.addEventListener('click', function () {
+    if (!chat || asking) return;
+    chat.msgs = []; chat.log = []; chat.snap = ''; saveSlot('chat-' + current, chat); drawChat(); askIn.focus();
+  });
+  askForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var v = askIn.value.trim(); if (!v || asking || !chat) return;
+    askIn.value = ''; asking = true;
+    chat.log.push({ r: 'me', t: v }); drawChat();
+    try { await ask(v); } finally { asking = false; }
+    if (askOn && chat) drawChat();
+  });
+
   // ----- Touch ID (passkey + PRF) -----
   // After one password unlock, the password can be sealed on this device with
   // a key that only the Mac's passkey can produce (WebAuthn PRF). Later, a
@@ -706,6 +998,7 @@
     current = name; title.textContent = NAMES[name];
     Array.prototype.forEach.call(rails, function (r) { r.hidden = r.dataset.for !== name; });
     cSwitch.hidden = !((name === 'ny' && SYNC) || name === 'mumbai' || name === 'la'); contactsOn = false; calOn = false; tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); classesEl.hidden = true;
+    askBtn.hidden = !SYNC; askOn = false; book.classList.remove('ask'); newChat.hidden = true;
     book.classList.remove('contacts'); book.classList.remove('cal'); cSwitch.textContent = name === 'ny' ? 'contacts' : 'calendar';
     var got = await load(name); pages = got.pages; extra = got.extra;
     page = pages.length - 1;
@@ -729,6 +1022,7 @@
     calOn = false; calGrid.textContent = ''; book.classList.remove('cal'); classesEl.hidden = true;
     tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); tplBtn.textContent = 'template';
     heldPw = null; touchBtn.hidden = true; busy = false;
+    askOn = false; asking = false; chat = null; me = null; chatName = null; chatEl.textContent = ''; book.classList.remove('ask'); askBtn.textContent = 'ask'; newChat.hidden = true; carryBtn.hidden = true;
     key = null; tok = null; items = []; pages = []; extra = {}; page = 0; current = null; list.textContent = ''; input.value = '';
     book.hidden = true;
     ws.hidden = true; document.body.style.overflow = ''; pass.value = '';
