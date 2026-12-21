@@ -11,7 +11,7 @@
   if (!name) return;
   var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   var bobbers = Array.prototype.slice.call(document.querySelectorAll('.bar a, .more'));
-  var DUR = 2000, running = false;
+  var DUR = 2200, running = false;
 
   name.addEventListener('click', function (e) {
     e.preventDefault();

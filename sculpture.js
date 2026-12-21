@@ -109,12 +109,12 @@
     }
   };
 
-  var A = 0.9, Bang = 0.2, last = 0, raf = 0, spinSpeed = 0.011, wP = 0, wEnv = 0;
+  var A = 0.9, Bang = 0.2, last = 0, raf = 0, spinSpeed = 0.0121, wP = 0, wEnv = 0;
   function tick(t) {
     raf = requestAnimationFrame(tick);
     if (t - last < 33) return; // ~30 fps is plenty for text
     last = t;
-    A += 0.006; Bang += 0.011;
+    A += 0.0066; Bang += 0.0121;
     frame(A, Bang);
   }
   function start() { cancelAnimationFrame(raf); if (still && still.matches) frame(A, Bang); else raf = requestAnimationFrame(tick); }

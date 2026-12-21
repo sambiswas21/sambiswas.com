@@ -132,7 +132,7 @@
       // Two half-steps keep fast balls from tunnelling through thin parts.
       for (var s = 0; s < 2; s++) {
         var h = dt / 2;
-        b.vy += 1700 * h;
+        b.vy += 1450 * h;
         b.x += b.vx * h; b.y += b.vy * h;
         b.cool -= h;
         collide(b);
