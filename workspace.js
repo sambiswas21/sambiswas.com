@@ -592,6 +592,12 @@
       var x = document.createElement('span'); x.className = 'cls-meta'; x.textContent = ampm(c.start) + (c.loc ? ' · ' + c.loc : '');
       r.appendChild(n); r.appendChild(x); classesEl.appendChild(r);
     });
+    if (extra.schedule) {
+      var re = document.createElement('button'); re.type = 'button'; re.className = 'cls-new'; re.textContent = 'new schedule';
+      re.title = 'replace with another .ics';
+      re.addEventListener('click', function () { icsIn.click(); });
+      classesEl.appendChild(re);
+    }
     classesEl.hidden = false;
     placeRails();
   }
@@ -610,7 +616,7 @@
   function placeRails() {
     var rows = Math.floor(sheet.clientHeight / 44), top = 0;
     // the day's classes (school) take the first rows; links sit below them if needed
-    var cls = classesEl.hidden ? 0 : classesEl.children.length;
+    var cls = classesEl.hidden ? 0 : classesEl.querySelectorAll('.cls-head, .cls-row').length;
     classesEl.style.top = sheet.offsetTop + 'px';
     Array.prototype.forEach.call(rails, function (r) {
       if (r.hidden) return;
