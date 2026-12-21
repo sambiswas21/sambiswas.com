@@ -334,11 +334,25 @@
     if (pages[page] && pages[page].date && !dateBox.hidden) showPage();   // leave an edit untouched: show the saved date again
   });
 
+  // Link rails: shown only for the notebook they belong to, placed so each
+  // row sits on one of the sheet's ruled lines, centred down the sheet.
+  var rails = ws.querySelectorAll('.ws-rail'), sheet = list.parentNode;
+  function placeRails() {
+    var rows = Math.floor(sheet.clientHeight / 44);
+    Array.prototype.forEach.call(rails, function (r) {
+      if (r.hidden) return;
+      var n = r.children.length;
+      r.style.top = (sheet.offsetTop + Math.max(0, Math.round((rows - n) / 2)) * 44) + 'px';
+    });
+  }
+  window.addEventListener('resize', placeRails);
+
   async function openBook(name) {
     current = name; title.textContent = NAMES[name];
+    Array.prototype.forEach.call(rails, function (r) { r.hidden = r.dataset.for !== name; });
     pages = await load(name);
     page = pages.length - 1;
-    lock.hidden = true; book.hidden = false; showPage(); input.focus();
+    lock.hidden = true; book.hidden = false; showPage(); placeRails(); input.focus();
     touch(); clearInterval(idleTimer); idleTimer = setInterval(checkIdle, 10000);
     syncIn(name);
   }

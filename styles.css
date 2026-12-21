@@ -98,3 +98,16 @@ a:hover { color: var(--muted); }
 .ws-list .del:hover, .ws-list .del:focus-visible { color: var(--fg); outline: none; }
 .ws-add { padding-left: 30px; padding-right: 58px; }
 .ws-add input { flex: 1; min-width: 0; height: 44px; background: none; border: 0; outline: none; color: var(--fg); caret-color: var(--fg); font: 300 22px "Cormorant Garamond", serif; padding: 0; }
+
+/* Link rails beside a notebook (only the school notebook has them). Each row
+   is one ruled line tall and sits on a ruled line; workspace.js sets the top. */
+.ws-book { position: relative; }
+.ws-rail { position: absolute; top: 0; display: flex; flex-direction: column; width: max-content; font-family: "Cormorant Garamond", serif; }
+.ws-rail.left { right: calc(100% + 80px); align-items: flex-start; }
+.ws-rail.right { left: calc(100% + 80px); align-items: flex-end; }
+.ws-rail a { display: flex; align-items: center; gap: 14px; height: 44px; font-size: 20px; letter-spacing: .03em; color: rgba(236,235,232,.4); transition: color .2s; }
+.ws-rail.right a { flex-direction: row-reverse; }
+.ws-rail a:hover, .ws-rail a:focus-visible { color: var(--fg); outline: none; }
+.ws-rail svg { width: 17px; height: 17px; flex: none; }
+.ws-rail .gap { height: 44px; }
+@media (max-width: 1260px) { .ws-rail { display: none; } }
