@@ -89,6 +89,10 @@ a:hover { color: var(--muted); }
 .ws-list input[type=checkbox]:checked { background: var(--fg); }
 .ws-list input[type=checkbox]:focus-visible { outline: 1px solid var(--muted); outline-offset: 3px; }
 .ws-list li.done .txt { text-decoration: line-through; text-decoration-thickness: 1px; text-decoration-color: var(--fg); color: var(--muted); }
+.ws-list .txt { cursor: default; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ws-list .txt-edit { flex: 1; min-width: 0; height: 44px; background: none; border: 0; outline: none; padding: 0; color: var(--fg); caret-color: var(--fg); font: inherit; }
+.ws-list li.dragging { background: rgba(255,255,255,.06); }
+.ws-list.sorting, .ws-list.sorting * { cursor: grabbing; }
 .ws-list .del { flex: none; width: 44px; height: 44px; background: none; border: 0; color: #5f5d59; font: 300 22px "Cormorant Garamond", serif; cursor: pointer; }
 .ws-list .del:hover, .ws-list .del:focus-visible { color: var(--fg); outline: none; }
 .ws-add { padding-left: 30px; padding-right: 58px; }

@@ -54,15 +54,24 @@
   }
 
   // One line per item: checkbox, the sentence, and a small × at the right edge.
+  // Double-click (or double-tap) a sentence to edit it; drag a line to move it.
+  var lastTap = { it: null, at: 0 }, dragged = false;
   function render() {
     list.textContent = '';
     items.forEach(function (it, i) {
       var li = document.createElement('li');
+      li.dataset.i = i;
       if (it.state === 'done') li.className = 'done';
       var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = it.state === 'done';
       cb.setAttribute('aria-label', 'done: ' + it.text);
       cb.addEventListener('change', function () { it.state = cb.checked ? 'done' : 'open'; render(); save(); });
       var t = document.createElement('span'); t.className = 'txt'; t.textContent = it.text; t.title = it.text;
+      t.addEventListener('click', function () {
+        if (dragged) return;
+        var now = Date.now();
+        if (lastTap.it === it && now - lastTap.at < 400) { lastTap.it = null; edit(li, t, it); }
+        else { lastTap.it = it; lastTap.at = now; }
+      });
       var del = document.createElement('button'); del.type = 'button'; del.className = 'del'; del.textContent = '×';
       del.setAttribute('aria-label', 'delete: ' + it.text);
       del.addEventListener('click', function () { items.splice(i, 1); render(); save(); input.focus(); });
@@ -70,6 +79,91 @@
       list.appendChild(li);
     });
   }
+
+  // ----- edit a line in place -----
+  function edit(li, t, it) {
+    var f = document.createElement('input');
+    f.className = 'txt-edit'; f.value = it.text; f.setAttribute('aria-label', 'edit line');
+    f.setAttribute('enterkeyhint', 'done');
+    var done = false;
+    function finish(keep) {
+      if (done) return; done = true;
+      var v = f.value.trim();
+      if (keep && v && v !== it.text) { it.text = v; save(); }
+      render();
+    }
+    f.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); input.focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+    });
+    f.addEventListener('blur', function () { finish(true); });
+    li.replaceChild(f, t); f.focus();
+    var n = f.value.length; f.setSelectionRange(n, n);
+  }
+
+  // ----- drag to reorder -----
+  // Mouse: press on a line and move. Touch: press and hold for a moment, then
+  // move (so ordinary swipes still scroll the page). The line snaps from one
+  // ruled line to the next as it moves.
+  var drag = null;
+  list.addEventListener('pointerdown', function (e) {
+    var li = e.target.closest && e.target.closest('li');
+    if (!li || e.button > 0 || e.target.closest('input, button')) return;
+    dragged = false;
+    drag = { li: li, id: e.pointerId, y0: e.clientY, on: false, touch: e.pointerType !== 'mouse', timer: 0 };
+    if (drag.touch) drag.timer = setTimeout(function () { if (drag) start(); }, 350);
+  });
+  function start() {
+    drag.on = true; dragged = true;
+    drag.li.classList.add('dragging'); list.classList.add('sorting');
+    try { list.setPointerCapture(drag.id); } catch (err) {}
+  }
+  list.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.on) {
+      var moved = Math.abs(e.clientY - drag.y0);
+      if (drag.touch) { if (moved > 8) { clearTimeout(drag.timer); drag = null; } return; }
+      if (moved < 6) return;
+      start();
+    }
+    e.preventDefault();
+    var rows = list.children, li = drag.li;
+    for (var k = 0; k < rows.length; k++) {
+      var r = rows[k]; if (r === li) continue;
+      var box = r.getBoundingClientRect(), mid = box.top + box.height / 2;
+      var before = li.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_PRECEDING;
+      if (before && e.clientY < mid) { list.insertBefore(li, r); break; }
+      if (!before && e.clientY > mid) { list.insertBefore(li, r.nextSibling); }
+    }
+    // keep the dragged line in view when the page is long
+    var sheet = list.parentNode, sb = sheet.getBoundingClientRect();
+    if (e.clientY < sb.top + 30) sheet.scrollTop -= 8; else if (e.clientY > sb.bottom - 30) sheet.scrollTop += 8;
+  });
+  // A held touch must not scroll the sheet while a line is being moved.
+  list.addEventListener('touchmove', function (e) { if (drag && drag.on) e.preventDefault(); }, { passive: false });
+  list.addEventListener('contextmenu', function (e) { if (drag) e.preventDefault(); });
+  function drop() {
+    if (!drag) return;
+    clearTimeout(drag.timer);
+    var was = drag.on; drag.li.classList.remove('dragging'); list.classList.remove('sorting'); drag = null;
+    if (!was) return;
+    var order = Array.prototype.map.call(list.children, function (r) { return items[+r.dataset.i]; });
+    var changed = order.some(function (it, k) { return it !== items[k]; });
+    items.length = 0; Array.prototype.push.apply(items, order);
+    render(); if (changed) save();
+    setTimeout(function () { dragged = false; }, 0);
+  }
+  list.addEventListener('pointerup', drop);
+  list.addEventListener('pointercancel', drop);
+
+  // ----- auto-lock -----
+  // The notebook closes itself after 5 idle minutes, including time spent in
+  // another tab or with the laptop asleep.
+  var IDLE = 5 * 60 * 1000, lastActive = 0, idleTimer = 0;
+  function touch() { lastActive = Date.now(); }
+  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (t) { ws.addEventListener(t, touch, { passive: true }); });
+  function checkIdle() { if (key && Date.now() - lastActive > IDLE) hide(); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkIdle(); });
 
   // ----- dated pages -----
   function blank(pg) { return !pg.date && !pg.items.length; }
@@ -140,6 +234,7 @@
     pages = await load(name);
     page = pages.length - 1;
     lock.hidden = true; book.hidden = false; showPage(); input.focus();
+    touch(); clearInterval(idleTimer); idleTimer = setInterval(checkIdle, 10000);
   }
 
   function show(name, btn) {
@@ -151,6 +246,7 @@
   function hide() {
     // Closing locks everything again: the key and the notes are dropped from
     // memory, so every city click asks for the password afresh.
+    clearInterval(idleTimer);
     key = null; items = []; pages = []; page = 0; current = null; list.textContent = ''; input.value = '';
     book.hidden = true;
     ws.hidden = true; document.body.style.overflow = ''; pass.value = '';
@@ -161,7 +257,7 @@
     b.addEventListener('click', function () { show(b.dataset.ws, b); });
   });
   Array.prototype.forEach.call(ws.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', hide); });
-  ws.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+  ws.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !e.defaultPrevented) hide(); });
   ws.addEventListener('pointerdown', function (e) { if (e.target === ws || e.target === lock) hide(); });
 
   // Enter submits. Nothing is ever shown on the lock screen except the field:
