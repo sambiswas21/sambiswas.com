@@ -5,12 +5,17 @@
 // are ENCRYPTED with a key derived from the password (PBKDF2 + AES-GCM) and
 // stored only in this browser (localStorage). The password itself is never
 // stored; the code only holds a check value derived from it with 250,000
-// rounds of hashing, so guessing is slow. Notes do not sync between devices.
+// rounds of hashing, so guessing is slow.
+//
+// Sync: when SYNC is set, each notebook's encrypted copy is also kept on a
+// small server (sync/worker.js), so every device sees the same notes. The
+// server only ever holds the encrypted copy; the newest copy wins.
 (function () {
   var SALT = 'sambiswas.com/workspaces/v1';
   var CHECK = '58ab360ba4aa3b4cbe43bf6cb35e1ff975ba7d99567a573cad451b6bf8ed7652';
   var ROUNDS = 250000;
   var NAMES = { mumbai: 'personal', la: 'school', ny: 'work' };
+  var SYNC = '';   // e.g. https://notes.<account>.workers.dev
 
   var $ = function (id) { return document.getElementById(id); };
   var ws = $('ws'), lock = $('wsLock'), book = $('wsBook'), form = $('wsForm'), pass = $('wsPass'),
@@ -19,7 +24,7 @@
       prev = $('wsPrev'), next = $('wsNext'), count = $('wsCount'),
       add = $('wsAdd'), input = $('wsNew'), list = $('wsList');
   var enc = new TextEncoder(), dec = new TextDecoder();
-  var key = null, current = null, pages = [], page = 0, items = [], opener = null;
+  var key = null, tok = null, current = null, pages = [], page = 0, items = [], opener = null;
 
   function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
   function b64(buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))); }
@@ -29,18 +34,58 @@
     var base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits', 'deriveKey']);
     var bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(SALT + '/verify'), iterations: ROUNDS, hash: 'SHA-256' }, base, 256);
     if (hex(bits) !== CHECK) return null;
+    if (SYNC) tok = hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(SALT + '/sync'), iterations: ROUNDS, hash: 'SHA-256' }, base, 256));
     return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: enc.encode(SALT + '/key'), iterations: ROUNDS, hash: 'SHA-256' },
       base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
 
   function store(name) { return 'ws:' + name; }
+  function local(name) {
+    try { var o = JSON.parse(localStorage.getItem(store(name))); return o && o.ct ? o : null; } catch (e) { return null; }
+  }
+
+  // ----- sync -----
+  function remote(method, name, body, token) {
+    token = token || tok;
+    if (!SYNC || !token) return Promise.resolve(null);
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = ctl && setTimeout(function () { ctl.abort(); }, 5000);
+    return fetch(SYNC.replace(/\/$/, '') + '/' + name, {
+      method: method, body: body, keepalive: method === 'PUT', signal: ctl && ctl.signal,
+      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }
+    }).then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .finally(function () { clearTimeout(timer); });
+  }
+  var pending = null, pushTimer = 0;
+  function push(name, blob) {
+    if (!SYNC || !tok) return;
+    pending = { name: name, blob: blob, tok: tok };
+    clearTimeout(pushTimer); pushTimer = setTimeout(flush, 800);
+  }
+  function flush() {
+    clearTimeout(pushTimer);
+    if (!pending) return;
+    var p = pending; pending = null;
+    remote('PUT', p.name, JSON.stringify(p.blob), p.tok).then(function (r) { if (!r) markUnsynced(p.name); });
+  }
+  function markUnsynced(name) { try { localStorage.setItem('ws-dirty:' + name, '1'); } catch (e) {} }
+  window.addEventListener('pagehide', flush);
+
   async function load(name) {
-    var raw = null;
-    try { raw = localStorage.getItem(store(name)); } catch (e) {}
+    var mine = local(name), theirs = await remote('GET', name);
+    var dirty = false; try { dirty = !!localStorage.getItem('ws-dirty:' + name); } catch (e) {}
+    var o = mine;
+    if (theirs && theirs.ct && (!mine || (theirs.t || 0) > (mine.t || 0))) {
+      o = theirs;                                   // the server has a newer copy
+      try { localStorage.setItem(store(name), JSON.stringify(theirs)); } catch (e) {}
+    } else if (mine && SYNC && tok && (dirty || !theirs || (mine.t || 0) > (theirs.t || 0))) {
+      push(name, mine);                             // this device has changes the server missed
+    }
+    try { localStorage.removeItem('ws-dirty:' + name); } catch (e) {}
     var fresh = [{ date: '', items: [] }];
-    if (!raw) return fresh;
+    if (!o) return fresh;
     try {
-      var o = JSON.parse(raw);
       var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv) }, key, unb64(o.ct));
       var data = JSON.parse(dec.decode(pt));
       if (Array.isArray(data)) return [{ date: '', items: data }];   // older single-list format
@@ -48,9 +93,12 @@
     } catch (e) { return fresh; }
   }
   async function save() {
+    var name = current;
     var iv = crypto.getRandomValues(new Uint8Array(12));
     var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, enc.encode(JSON.stringify({ pages: pages })));
-    try { localStorage.setItem(store(current), JSON.stringify({ iv: b64(iv), ct: b64(ct) })); } catch (e) {}
+    var blob = { iv: b64(iv), ct: b64(ct), t: Date.now() };
+    try { localStorage.setItem(store(name), JSON.stringify(blob)); } catch (e) {}
+    push(name, blob);
   }
 
   // One line per item: checkbox, the sentence, and a small × at the right edge.
@@ -246,8 +294,8 @@
   function hide() {
     // Closing locks everything again: the key and the notes are dropped from
     // memory, so every city click asks for the password afresh.
-    clearInterval(idleTimer);
-    key = null; items = []; pages = []; page = 0; current = null; list.textContent = ''; input.value = '';
+    clearInterval(idleTimer); flush();
+    key = null; tok = null; items = []; pages = []; page = 0; current = null; list.textContent = ''; input.value = '';
     book.hidden = true;
     ws.hidden = true; document.body.style.overflow = ''; pass.value = '';
     if (opener) opener.focus();
