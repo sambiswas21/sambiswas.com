@@ -15,7 +15,7 @@
   var CHECK = '58ab360ba4aa3b4cbe43bf6cb35e1ff975ba7d99567a573cad451b6bf8ed7652';
   var ROUNDS = 250000;
   var NAMES = { mumbai: 'personal', la: 'school', ny: 'work' };
-  var SYNC = '';   // e.g. https://notes.<account>.workers.dev
+  var SYNC = 'https://notes.4swvcfr6h8.workers.dev';
 
   var $ = function (id) { return document.getElementById(id); };
   var ws = $('ws'), lock = $('wsLock'), book = $('wsBook'), form = $('wsForm'), pass = $('wsPass'),
