@@ -213,3 +213,11 @@ a:hover { color: var(--muted); }
 .ws-chat .m-wait { font: 300 13px/1.7 "JetBrains Mono", monospace; letter-spacing: .02em; color: rgba(236,235,232,.35); }
 .ws-chat .m-wait::after { content: "..."; display: inline-block; width: 0; overflow: hidden; vertical-align: bottom; animation: m-dots 1.2s steps(4) infinite; }
 @keyframes m-dots { to { width: 1.8em; } }
+/* Chat in a terminal-style monospace (Sam, 12-21). */
+.ws-chat .m-c { font: 300 15px/1.75 "JetBrains Mono", monospace; letter-spacing: .01em; }
+.ws-chat .m-c p { margin: 0 0 4px; }
+.ws-chat .m-c p.li { padding-left: 20px; }
+.ws-chat .m-c strong { font-weight: 500; }
+.ws-chat .m-c code { font-size: 14px; color: rgba(236,235,232,.8); }
+.ws-chat .m-err { font-size: 13px; }
+.ws-askf input { font: 300 15px "JetBrains Mono", monospace; letter-spacing: .01em; }
