@@ -483,6 +483,7 @@
   }
   cSwitch.addEventListener('click', function () {
     if (turning) return;
+    fromCal = false;
     if (askOn) setAsk(false);
     if (current === 'mumbai' || current === 'la') setCalendar(!calOn); else setContacts(!contactsOn);
   });
@@ -491,7 +492,7 @@
   // A month grid. Each day is a notebook page dated that day: days with lines
   // show a row of small marks (filled = done). Clicking a day opens its page,
   // creating it if needed; an opened day left empty is dropped again.
-  var calOn = false, calY = 0, calM = 0, calGrid = $('wsCal');
+  var fromCal = false, calOn = false, calY = 0, calM = 0, calGrid = $('wsCal');
   var MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
   function dkey(y, m, d) { var two = function (n) { return ('0' + n).slice(-2); }; return two(m + 1) + '/' + two(d) + '/' + two(y % 100); }
   function dropBlank() {
@@ -530,7 +531,7 @@
   function openDay(k) {
     var i = pages.findIndex(function (pg) { return pg.date === k; });
     if (i < 0) { pages.push({ date: k, items: [], auto: true, cal: true }); i = pages.length - 1; }
-    page = i; setCalendar(false);
+    page = i; fromCal = true; setCalendar(false);
   }
   function calTurn(dir) {
     if (turning) return;
@@ -1050,7 +1051,7 @@
     clearInterval(cTimer); contactsOn = false; companies = []; lastRows = ''; cpage = 0; cTable.textContent = ''; book.classList.remove('contacts');
     calOn = false; calGrid.textContent = ''; book.classList.remove('cal'); classesEl.hidden = true;
     tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); tplBtn.textContent = 'template';
-    heldPw = null; touchBtn.hidden = true; busy = false;
+    heldPw = null; touchBtn.hidden = true; busy = false; fromCal = false;
     askOn = false; asking = false; chat = null; me = null; chatName = null; chatEl.textContent = ''; book.classList.remove('ask'); askBtn.textContent = 'ask'; newChat.hidden = true; carryBtn.hidden = true;
     key = null; tok = null; items = []; pages = []; extra = {}; page = 0; current = null; list.textContent = ''; input.value = '';
     book.hidden = true;
@@ -1061,8 +1062,18 @@
   Array.prototype.forEach.call(document.querySelectorAll('.city'), function (b) {
     b.addEventListener('click', function () { show(b.dataset.ws, b); });
   });
-  Array.prototype.forEach.call(ws.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', hide); });
-  ws.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !e.defaultPrevented) hide(); });
+  // "back" (and Esc) goes up one level inside a notebook before it closes it:
+  // the chat returns to the notes, a day opened from the calendar returns to
+  // the calendar, and only then does it go back to the homepage.
+  function up() {
+    if (!book.hidden && !turning) {
+      if (askOn) { setAsk(false); return; }
+      if (fromCal && !calOn && !contactsOn) { fromCal = false; setCalendar(true); return; }
+    }
+    hide();
+  }
+  Array.prototype.forEach.call(ws.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', up); });
+  ws.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !e.defaultPrevented) up(); });
   ws.addEventListener('pointerdown', function (e) { if (e.target === ws || e.target === lock) hide(); });
 
   // Enter submits. Nothing is ever shown on the lock screen except the field:
