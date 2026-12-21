@@ -42,8 +42,8 @@ a:hover { color: var(--muted); }
 .balls { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
 
 /* ---------- private workspaces ---------- */
-.city { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; border-bottom: 1px solid transparent; transition: border-color .2s, color .2s; }
-.city:hover, .city:focus-visible { border-color: var(--muted); outline: none; }
+.lead .city { -webkit-appearance: none; appearance: none; font: inherit; letter-spacing: inherit; line-height: inherit; color: inherit; background: none; border: 0; border-radius: 0; box-shadow: none; margin: 0; padding: 0; cursor: pointer; vertical-align: baseline; border-bottom: 1px solid transparent; transition: border-color .2s, color .2s; }
+.lead .city:hover, .lead .city:focus-visible { border-color: var(--muted); outline: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 .ws { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.86); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 20px; }
