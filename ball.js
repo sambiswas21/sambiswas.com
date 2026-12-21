@@ -63,12 +63,13 @@
   }
 
   var RAMP = " .,-~:;=!*#%@";
-  var fs = 10, cw = 6;
+  var fs = 10, cw = 6, fsTick = 0, fontStr = '';
   function fontSize() {
     var pre = document.getElementById('sculpture');
     var f = pre ? parseFloat(getComputedStyle(pre).fontSize) : 10;
     fs = Math.max(5, (f || 10) * 0.85); cw = fs * 0.6;
-    g.font = '300 ' + fs + 'px "JetBrains Mono", ui-monospace, monospace';
+    fontStr = '300 ' + fs + 'px "JetBrains Mono", ui-monospace, monospace';
+    g.font = fontStr;
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ecebe8';
   }
 
@@ -107,7 +108,7 @@
   function step(now) {
     var dt = Math.min(0.033, (now - prev) / 1000); prev = now;
     g.clearRect(0, 0, W, H);
-    fontSize();
+    if (!(fsTick++ % 30)) fontSize(); else { g.font = fontStr; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ecebe8'; }
     for (var i = balls.length - 1; i >= 0; i--) {
       var b = balls[i];
       // Two half-steps keep fast balls from tunnelling through thin parts.
@@ -125,6 +126,16 @@
     if (balls.length) raf = requestAnimationFrame(step);
     else { raf = 0; g.clearRect(0, 0, W, H); }
   }
+
+  // ripple.js: balls near the passing wave front get lifted and pushed along.
+  window.siteBalls = {
+    wave: function (front, env) {
+      for (var i = 0; i < balls.length; i++) {
+        var d = balls[i].x - front;
+        if (Math.abs(d) < 90) { balls[i].vy -= 55 * env; balls[i].vx += 12 * env; balls[i].w += 0.3 * env; }
+      }
+    }
+  };
 
   document.addEventListener('pointerdown', function (e) {
     if (e.target.closest && e.target.closest('a, button')) return; // links keep working normally

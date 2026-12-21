@@ -54,6 +54,11 @@
       var ooz = 1 / (z2 + K2);
       var px = Math.round(COLS / 2 + K1 * ooz * x2);
       var py = Math.round(ROWS / 2 - K1 * ooz * y1 * 0.5);
+      if (wEnv > 0) {
+        // Travelling wave (ripple.js): columns near the moving front bob up and down.
+        var dcol = px - (-24 + wP * (COLS + 48));
+        py += Math.round(wEnv * 4 * Math.exp(-(dcol * dcol) / 324) * Math.sin(dcol / 3.5));
+      }
       if (px < 0 || px >= COLS || py < 0 || py >= ROWS) continue;
       var idx = py * COLS + px;
       if (ooz <= zbuf[idx]) continue;
@@ -97,10 +102,14 @@
       var nx = -sx, ny = -sy, l = Math.hypot(nx, ny);
       if (l < 1e-3) { nx = x - (r.left + r.width / 2); ny = y - (r.top + r.height / 2); l = Math.hypot(nx, ny) || 1; }
       return { nx: nx / l, ny: ny / l, spin: spinSpeed };
+    },
+    wave: function (p, env) {
+      wP = p; wEnv = env;
+      if (still && still.matches) frame(A, Bang);
     }
   };
 
-  var A = 0.9, Bang = 0.2, last = 0, raf = 0, spinSpeed = 0.011;
+  var A = 0.9, Bang = 0.2, last = 0, raf = 0, spinSpeed = 0.011, wP = 0, wEnv = 0;
   function tick(t) {
     raf = requestAnimationFrame(tick);
     if (t - last < 33) return; // ~30 fps is plenty for text
