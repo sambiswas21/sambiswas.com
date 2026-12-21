@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>sculpture</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300&display=swap">
+  <link rel="stylesheet" href="styles.css?v=18">
+  <style>
+    /* Desktop wallpaper: the homepage's backdrop and sculpture, nothing else. */
+    html, body { height: 100%; overflow: hidden; cursor: none; }
+    .hero { height: 100vh; min-height: 0; padding: 0; }
+  </style>
+</head>
+<body>
+  <section class="hero">
+    <svg class="waves" id="waves" aria-hidden="true" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"></svg>
+    <div class="stage">
+      <pre class="sculpture" id="sculpture" aria-hidden="true"></pre>
+    </div>
+  </section>
+  <script src="waves.js?v=18"></script>
+  <script src="sculpture.js?v=18"></script>
+</body>
+</html>
