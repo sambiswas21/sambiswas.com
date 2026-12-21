@@ -30,13 +30,20 @@
   function b64(buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))); }
   function unb64(s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
 
+  // The three values made from the password (check, sync token, key) are
+  // worked out at the same time rather than one after another, so unlocking
+  // costs one round of hashing, not three.
   async function derive(pw) {
     var base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits', 'deriveKey']);
-    var bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(SALT + '/verify'), iterations: ROUNDS, hash: 'SHA-256' }, base, 256);
-    if (hex(bits) !== CHECK) return null;
-    if (SYNC) tok = hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(SALT + '/sync'), iterations: ROUNDS, hash: 'SHA-256' }, base, 256));
-    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: enc.encode(SALT + '/key'), iterations: ROUNDS, hash: 'SHA-256' },
-      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    var p = function (suffix) { return { name: 'PBKDF2', salt: enc.encode(SALT + suffix), iterations: ROUNDS, hash: 'SHA-256' }; };
+    var r = await Promise.all([
+      crypto.subtle.deriveBits(p('/verify'), base, 256),
+      SYNC ? crypto.subtle.deriveBits(p('/sync'), base, 256) : null,
+      crypto.subtle.deriveKey(p('/key'), base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
+    ]);
+    if (hex(r[0]) !== CHECK) return null;
+    if (r[1]) tok = hex(r[1]);
+    return r[2];
   }
 
   function store(name) { return 'ws:' + name; }
@@ -72,28 +79,38 @@
   function markUnsynced(name) { try { localStorage.setItem('ws-dirty:' + name, '1'); } catch (e) {} }
   window.addEventListener('pagehide', flush);
 
-  async function load(name) {
-    var mine = local(name), theirs = await remote('GET', name);
-    var dirty = false; try { dirty = !!localStorage.getItem('ws-dirty:' + name); } catch (e) {}
-    var o = mine;
-    if (theirs && theirs.ct && (!mine || (theirs.t || 0) > (mine.t || 0))) {
-      o = theirs;                                   // the server has a newer copy
-      try { localStorage.setItem(store(name), JSON.stringify(theirs)); } catch (e) {}
-    } else if (mine && SYNC && tok && (dirty || !theirs || (mine.t || 0) > (theirs.t || 0))) {
-      push(name, mine);                             // this device has changes the server missed
-    }
-    try { localStorage.removeItem('ws-dirty:' + name); } catch (e) {}
-    var fresh = [{ date: '', items: [] }];
-    if (!o) return fresh;
+  // Opening shows this device's copy at once; the server is asked in the
+  // background and its copy replaces the page only if it is newer.
+  var fresh = function () { return [{ date: '', items: [] }]; };
+  async function decode(o) {
+    if (!o) return fresh();
     try {
       var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv) }, key, unb64(o.ct));
       var data = JSON.parse(dec.decode(pt));
       if (Array.isArray(data)) return [{ date: '', items: data }];   // older single-list format
-      return data.pages && data.pages.length ? data.pages : fresh;
-    } catch (e) { return fresh; }
+      return data.pages && data.pages.length ? data.pages : fresh();
+    } catch (e) { return fresh(); }
+  }
+  function load(name) { return decode(local(name)); }
+  var edits = 0;
+  async function syncIn(name) {
+    var before = edits, mine = local(name), theirs = await remote('GET', name);
+    if (current !== name || !key) return;
+    var dirty = false; try { dirty = !!localStorage.getItem('ws-dirty:' + name); localStorage.removeItem('ws-dirty:' + name); } catch (e) {}
+    if (theirs && theirs.ct && (!mine || (theirs.t || 0) > (mine.t || 0))) {
+      if (edits !== before) return;                 // you already changed something here; keep it
+      try { localStorage.setItem(store(name), JSON.stringify(theirs)); } catch (e) {}
+      var got = await decode(theirs);
+      if (current !== name || !key || edits !== before) return;
+      var a = document.activeElement;
+      if (a && a.classList && a.classList.contains('txt-edit')) return;
+      pages = got; page = pages.length - 1; showPage();
+    } else if (mine && (dirty || !theirs || (mine.t || 0) > (theirs.t || 0))) {
+      push(name, mine);                             // this device has changes the server missed
+    }
   }
   async function save() {
-    var name = current;
+    var name = current; edits++;
     var iv = crypto.getRandomValues(new Uint8Array(12));
     var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, enc.encode(JSON.stringify({ pages: pages })));
     var blob = { iv: b64(iv), ct: b64(ct), t: Date.now() };
@@ -283,6 +300,7 @@
     page = pages.length - 1;
     lock.hidden = true; book.hidden = false; showPage(); input.focus();
     touch(); clearInterval(idleTimer); idleTimer = setInterval(checkIdle, 10000);
+    syncIn(name);
   }
 
   function show(name, btn) {
