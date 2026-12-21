@@ -231,7 +231,8 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkIdle(); });
 
   // ----- dated pages -----
-  function blank(pg) { return !pg.date && !pg.items.length; }
+  // A page with nothing on it (or a day opened from the calendar and left empty) is blank.
+  function blank(pg) { return (!pg.date || pg.auto) && !pg.items.length; }
   function showPage() {
     var pg = pages[page]; items = pg.items;
     if (pg.date) { dateText.textContent = pg.date; dateText.hidden = false; dateBox.hidden = true; }
@@ -241,6 +242,7 @@
     next.disabled = page === pages.length - 1 && blank(pg);   // nothing to flip to, and nothing to start a new page from
     render();
     if (contactsOn) showCompany();   // the contacts view owns the pager while it is open
+    if (calOn) drawCal();
   }
   function today() {
     var d = new Date(), two = function (n) { return ('0' + n).slice(-2); };
@@ -270,6 +272,7 @@
   }
   function turn(to) {
     if (contactsOn) { cturn(to); return; }
+    if (calOn) { calTurn(to > page ? 1 : -1); return; }
     if (turning || to === page || (to < page && prev.disabled) || (to > page && next.disabled)) return;
     animateTurn([dateForm, sheetEl], to > page ? 1 : -1, function () { go(to); });
   }
@@ -280,8 +283,8 @@
     page = Math.max(0, Math.min(to, pages.length - 1));
     showPage(); save();
   }
-  prev.addEventListener('click', function () { if (!contactsOn) turn(page - 1); });
-  next.addEventListener('click', function () { if (!contactsOn) turn(page + 1); });
+  prev.addEventListener('click', function () { if (!contactsOn && !calOn) turn(page - 1); });
+  next.addEventListener('click', function () { if (!contactsOn && !calOn) turn(page + 1); });
 
   // Keyboard: left/right arrows flip pages (unless you are typing in a line
   // that has text), Esc goes back to the homepage.
@@ -291,10 +294,11 @@
     if (a && a.tagName === 'INPUT' && a.type !== 'checkbox' && a.value && a !== dateIn) return;
     if (a === dateIn && a.value && a.value !== today()) return;
     e.preventDefault();
+    if (calOn) { calTurn(e.key === 'ArrowRight' ? 1 : -1); return; }
     turn((contactsOn ? cpage : page) + (e.key === 'ArrowRight' ? 1 : -1));
   });
-  prev.addEventListener('click', function () { if (contactsOn) cturn(cpage - 1); }, true);
-  next.addEventListener('click', function () { if (contactsOn) cturn(cpage + 1); }, true);
+  prev.addEventListener('click', function () { if (contactsOn) cturn(cpage - 1); else if (calOn) calTurn(-1); }, true);
+  next.addEventListener('click', function () { if (contactsOn) cturn(cpage + 1); else if (calOn) calTurn(1); }, true);
 
   // ----- contacts (work notebook) -----
   // A live view of the "Outreach contacts" Google Sheet: one page per company,
@@ -360,7 +364,72 @@
       cTimer = setInterval(refreshContacts, 30000);
     } else { showPage(); input.focus(); }
   }
-  cSwitch.addEventListener('click', function () { if (!turning) setContacts(!contactsOn); });
+  cSwitch.addEventListener('click', function () {
+    if (turning) return;
+    if (current === 'mumbai') setCalendar(!calOn); else setContacts(!contactsOn);
+  });
+
+  // ----- calendar (personal notebook) -----
+  // A month grid. Each day is a notebook page dated that day: days with lines
+  // show a row of small marks (filled = done). Clicking a day opens its page,
+  // creating it if needed; an opened day left empty is dropped again.
+  var calOn = false, calY = 0, calM = 0, calGrid = $('wsCal');
+  var MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  function dkey(y, m, d) { var two = function (n) { return ('0' + n).slice(-2); }; return two(m + 1) + '/' + two(d) + '/' + two(y % 100); }
+  function dropBlank() {
+    if (pages.length > 1 && blank(pages[page])) { pages.splice(page, 1); page = Math.min(page, pages.length - 1); save(); }
+  }
+  function drawCal() {
+    cCompany.textContent = MONTHS[calM] + ', ' + calY;
+    count.textContent = ''; prev.disabled = false; next.disabled = false;
+    calGrid.textContent = '';
+    'smtwtfs'.split('').forEach(function (w) {
+      var h = document.createElement('span'); h.className = 'cal-wd'; h.textContent = w; calGrid.appendChild(h);
+    });
+    var first = new Date(calY, calM, 1).getDay(), days = new Date(calY, calM + 1, 0).getDate();
+    var now = new Date(), todayKey = dkey(now.getFullYear(), now.getMonth(), now.getDate());
+    var byDate = {};
+    pages.forEach(function (pg) { if (pg.date) byDate[pg.date] = (byDate[pg.date] || []).concat(pg.items); });
+    for (var i = 0; i < first; i++) { var e = document.createElement('span'); e.className = 'cal-pad'; calGrid.appendChild(e); }
+    for (var d = 1; d <= days; d++) (function (d) {
+      var k = dkey(calY, calM, d), its = byDate[k] || [];
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'cal-day' + (k === todayKey ? ' today' : '');
+      b.setAttribute('aria-label', MONTHS[calM] + ' ' + d + (its.length ? ', ' + its.length + ' items' : ''));
+      var n = document.createElement('span'); n.className = 'num'; n.textContent = d; b.appendChild(n);
+      if (its.length) {
+        var dots = document.createElement('span'); dots.className = 'marks';
+        its.slice(0, 6).forEach(function (it) { var m = document.createElement('i'); if (it.state === 'done') m.className = 'on'; dots.appendChild(m); });
+        if (its.length > 6) { var more = document.createElement('em'); more.textContent = '+' + (its.length - 6); dots.appendChild(more); }
+        b.appendChild(dots);
+      }
+      b.addEventListener('click', function () { openDay(k); });
+      calGrid.appendChild(b);
+    })(d);
+    for (var j = (first + days) % 7; j && j < 7; j++) { var t2 = document.createElement('span'); t2.className = 'cal-pad'; calGrid.appendChild(t2); }
+  }
+  function openDay(k) {
+    var i = pages.findIndex(function (pg) { return pg.date === k; });
+    if (i < 0) { pages.push({ date: k, items: [], auto: true }); i = pages.length - 1; }
+    page = i; setCalendar(false);
+  }
+  function calTurn(dir) {
+    if (turning) return;
+    animateTurn([cCompany, sheetEl], dir, function () {
+      calM += dir; if (calM < 0) { calM = 11; calY--; } else if (calM > 11) { calM = 0; calY++; }
+      drawCal();
+    });
+  }
+  function setCalendar(on) {
+    calOn = on;
+    book.classList.toggle('cal', on);
+    cSwitch.textContent = on ? 'notes' : 'calendar';
+    if (on) {
+      dropBlank();
+      var p = pages[page], m = p && p.date && /^(\d\d)\/\d\d\/(\d\d)$/.exec(p.date), t = new Date();
+      calY = m ? 2000 + +m[2] : t.getFullYear(); calM = m ? +m[1] - 1 : t.getMonth();
+      drawCal(); sheetEl.scrollTop = 0;
+    } else { showPage(); input.focus(); }
+  }
 
   // Accepts 12/21/26, 12 21 26, 12-21-26 or 122126; stores MM/DD/YY.
   function parseDate(v) {
@@ -422,7 +491,8 @@
   async function openBook(name) {
     current = name; title.textContent = NAMES[name];
     Array.prototype.forEach.call(rails, function (r) { r.hidden = r.dataset.for !== name; });
-    cSwitch.hidden = !(name === 'ny' && SYNC); contactsOn = false; book.classList.remove('contacts'); cSwitch.textContent = 'contacts';
+    cSwitch.hidden = !((name === 'ny' && SYNC) || name === 'mumbai'); contactsOn = false; calOn = false;
+    book.classList.remove('contacts'); book.classList.remove('cal'); cSwitch.textContent = name === 'mumbai' ? 'calendar' : 'contacts';
     pages = await load(name);
     page = pages.length - 1;
     lock.hidden = true; book.hidden = false; showPage(); placeRails(); input.focus();
@@ -441,6 +511,7 @@
     // memory, so every city click asks for the password afresh.
     clearInterval(idleTimer); flush();
     clearInterval(cTimer); contactsOn = false; companies = []; lastRows = ''; cpage = 0; cTable.textContent = ''; book.classList.remove('contacts');
+    calOn = false; calGrid.textContent = ''; book.classList.remove('cal');
     key = null; tok = null; items = []; pages = []; page = 0; current = null; list.textContent = ''; input.value = '';
     book.hidden = true;
     ws.hidden = true; document.body.style.overflow = ''; pass.value = '';
@@ -471,6 +542,7 @@
     e.preventDefault();
     var v = input.value.trim(); if (!v) return;
     if (!pages[page].date) pages[page].date = parseDate(dateIn.value) || today();   // the first line fixes the page's date
+    delete pages[page].auto;
     items.push({ text: v, state: 'open', at: Date.now() });
     input.value = ''; showPage(); save();
   });

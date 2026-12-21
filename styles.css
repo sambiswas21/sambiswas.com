@@ -127,3 +127,19 @@ a:hover { color: var(--muted); }
 .ws-row-c .c-mail { font: 300 14px "JetBrains Mono", monospace; letter-spacing: .02em; color: rgba(236,235,232,.6); }
 .ws-row-c a.c-mail:hover { color: var(--fg); }
 @media (max-width: 700px) { .ws-row-c { grid-template-columns: 1fr 1fr; } .ws-row-c .c-pos { display: none; } }
+
+/* Calendar view (personal notebook): month grid, one ruled box per day. */
+.ws-cal { display: none; }
+.ws-book.cal .ws-date, .ws-book.cal .ws-list, .ws-book.cal .ws-add { display: none; }
+.ws-book.cal .ws-company { display: flex; }
+.ws-book.cal .ws-sheet { background-image: none; }
+.ws-book.cal .ws-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: 30px; grid-auto-rows: minmax(64px, 1fr); height: 100%; min-height: 420px; }
+.cal-wd { align-self: center; font: 300 12px "JetBrains Mono", monospace; letter-spacing: .12em; color: rgba(236,235,232,.35); padding-left: 10px; }
+.cal-pad, .cal-day { border-top: 1px solid rgba(255,255,255,.16); }
+.cal-day { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; padding: 8px 10px 10px; background: none; border-left: 0; border-right: 0; border-bottom: 0; color: rgba(236,235,232,.55); font: 300 20px "Cormorant Garamond", serif; text-align: left; cursor: pointer; transition: background .2s, color .2s; }
+.cal-day:hover, .cal-day:focus-visible { background: rgba(255,255,255,.04); color: var(--fg); outline: none; }
+.cal-day.today .num { color: var(--fg); border-bottom: 1px solid var(--fg); }
+.cal-day .marks { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.cal-day .marks i { width: 5px; height: 5px; border: 1px solid rgba(236,235,232,.7); border-radius: 50%; }
+.cal-day .marks i.on { background: rgba(236,235,232,.7); }
+.cal-day .marks em { font: 300 10px "JetBrains Mono", monospace; font-style: normal; color: rgba(236,235,232,.45); }
