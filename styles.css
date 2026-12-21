@@ -173,3 +173,5 @@ a:hover { color: var(--muted); }
 .ws-classes .cls-name { font: 300 20px "Cormorant Garamond", serif; color: var(--fg); }
 .ws-classes .cls-meta { font: 300 12px "JetBrains Mono", monospace; letter-spacing: .03em; color: rgba(236,235,232,.5); }
 @media (max-width: 1260px) { .ws-classes { display: none; } }
+.ws-classes .cls-imp { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; transition: color .2s; }
+.ws-classes .cls-imp:hover, .ws-classes .cls-imp:focus-visible { color: rgba(236,235,232,.7); outline: none; }

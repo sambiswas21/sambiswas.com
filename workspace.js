@@ -485,7 +485,6 @@
   function setCalendar(on) {
     calOn = on;
     book.classList.toggle('cal', on);
-    icsBtn.hidden = !(on && current === 'la');
     cSwitch.textContent = on ? 'notes' : 'calendar';
     if (on) {
       dropBlank();
@@ -543,7 +542,7 @@
   // Imported once from the USC .ics export and kept inside the encrypted
   // school notebook. The left column lists the classes on the page's day
   // (or, in the calendar, the day under the pointer; today by default).
-  var classesEl = $('wsClasses'), icsIn = $('wsIcs'), icsBtn = $('wsIcsBtn');
+  var classesEl = $('wsClasses'), icsIn = $('wsIcs');
   var WD = ['su', 'mo', 'tu', 'we', 'th', 'fr', 'sa'];
   function parseIcs(text) {
     var out = [];
@@ -579,7 +578,9 @@
     head.textContent = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][d.getDay()] + ' ' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + ('0' + d.getDate()).slice(-2);
     classesEl.appendChild(head);
     if (!extra.schedule) {
-      var imp = document.createElement('div'); imp.className = 'cls-row cls-none'; imp.textContent = 'no schedule yet';
+      var imp = document.createElement('button'); imp.type = 'button'; imp.className = 'cls-row cls-none cls-imp'; imp.textContent = 'no schedule yet';
+      imp.title = 'import your class schedule (.ics)';
+      imp.addEventListener('click', function () { icsIn.click(); });
       classesEl.appendChild(imp);
     } else if (!list.length) {
       var none = document.createElement('div'); none.className = 'cls-row cls-none'; none.textContent = 'no classes';
@@ -594,15 +595,12 @@
     classesEl.hidden = false;
     placeRails();
   }
-  icsBtn.addEventListener('click', function () { icsIn.click(); });
   icsIn.addEventListener('change', function () {
     var f = icsIn.files && icsIn.files[0]; if (!f) return;
     f.text().then(function (txt) {
       var sched = parseIcs(txt); icsIn.value = '';
       if (!sched.length || current !== 'la') return;
       extra.schedule = sched; save(); showClasses(calOn ? null : (pages[page] && pages[page].date));
-      icsBtn.textContent = 'imported';
-      setTimeout(function () { icsBtn.textContent = 'import .ics'; }, 1600);
     });
   });
 
@@ -625,7 +623,7 @@
   async function openBook(name) {
     current = name; title.textContent = NAMES[name];
     Array.prototype.forEach.call(rails, function (r) { r.hidden = r.dataset.for !== name; });
-    cSwitch.hidden = !((name === 'ny' && SYNC) || name === 'mumbai' || name === 'la'); contactsOn = false; calOn = false; tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); icsBtn.hidden = true; classesEl.hidden = true;
+    cSwitch.hidden = !((name === 'ny' && SYNC) || name === 'mumbai' || name === 'la'); contactsOn = false; calOn = false; tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); classesEl.hidden = true;
     book.classList.remove('contacts'); book.classList.remove('cal'); cSwitch.textContent = name === 'ny' ? 'contacts' : 'calendar';
     var got = await load(name); pages = got.pages; extra = got.extra;
     page = pages.length - 1;
@@ -645,7 +643,7 @@
     // memory, so every city click asks for the password afresh.
     clearInterval(idleTimer); flush();
     clearInterval(cTimer); contactsOn = false; companies = []; lastRows = ''; cpage = 0; cTable.textContent = ''; book.classList.remove('contacts');
-    calOn = false; calGrid.textContent = ''; book.classList.remove('cal'); icsBtn.hidden = true; classesEl.hidden = true;
+    calOn = false; calGrid.textContent = ''; book.classList.remove('cal'); classesEl.hidden = true;
     tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); tplBtn.textContent = 'template';
     key = null; tok = null; items = []; pages = []; extra = {}; page = 0; current = null; list.textContent = ''; input.value = '';
     book.hidden = true;
