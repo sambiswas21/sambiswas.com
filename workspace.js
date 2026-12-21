@@ -867,11 +867,6 @@
   }
   function drawChat() {
     chatEl.textContent = '';
-    if (!chat || !chat.log.length) {
-      var e = document.createElement('p'); e.className = 'm-hint';
-      e.textContent = chat ? 'ask anything. claude knows this notebook and remembers you.' : 'opening…';
-      chatEl.appendChild(e);
-    }
     (chat ? chat.log : []).forEach(function (m) {
       var box = document.createElement('div'); box.className = m.r === 'me' ? 'm-me' : 'm-c' + (m.e ? ' m-err' : '');
       if (m.r === 'me') { box.textContent = m.t; }
