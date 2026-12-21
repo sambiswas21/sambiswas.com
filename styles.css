@@ -61,24 +61,19 @@ a:hover { color: var(--muted); }
 .ws-ghost { background: none; color: var(--muted); border: 1px solid #333; }
 .ws-ghost:hover { color: var(--fg); border-color: var(--muted); }
 
-/* the notebook page */
-.ws-book { width: min(760px, 100%); max-height: calc(100svh - 40px); overflow: auto; background: #f4f1e8; color: #23211c; border-radius: 3px; box-shadow: 0 30px 80px rgba(0,0,0,.6); padding: 28px clamp(18px, 5vw, 56px) 40px clamp(48px, 9vw, 96px); position: relative;
-  background-image: linear-gradient(90deg, transparent calc(clamp(48px, 9vw, 96px) - 14px), #e3a3a3 calc(clamp(48px, 9vw, 96px) - 14px), #e3a3a3 calc(clamp(48px, 9vw, 96px) - 13px), transparent 0), repeating-linear-gradient(#f4f1e8 0 39px, #c9d6e3 39px 40px);
-  background-attachment: local; }
-.ws-head { display: flex; justify-content: space-between; align-items: center; height: 80px; }
-.ws-head h2 { margin: 0; font-size: 34px; font-weight: 400; font-style: italic; }
-.ws-book .ws-ghost { color: #6b675d; border-color: #cfcabb; }
-.ws-book .ws-ghost:hover { color: #23211c; border-color: #6b675d; }
-.ws-add { display: flex; gap: 10px; height: 40px; align-items: center; margin-bottom: 0; }
-.ws-add input { flex: 1; min-width: 0; color: #23211c; border-bottom-color: transparent; font-family: "Cormorant Garamond", serif; font-size: 22px; padding: 4px 0; }
-.ws-add input::placeholder { color: #9a958a; font-style: italic; }
-.ws-add .ws-btn { background: #23211c; color: #f4f1e8; border-color: #23211c; min-height: 34px; font-size: 16px; }
+/* the notebook page: black paper, white ink */
+.ws-book { position: relative; width: min(760px, 100%); min-height: min(70svh, 620px); max-height: calc(100svh - 40px); overflow: auto; background: #000; color: var(--fg);
+  padding: 40px clamp(8px, 3vw, 24px) 40px; background-image: repeating-linear-gradient(transparent 0 43px, rgba(255,255,255,.16) 43px 44px); background-attachment: local; background-position: 0 40px; }
+.ws-close { position: absolute; top: 0; right: 0; width: 44px; height: 40px; background: none; border: 0; color: var(--muted); font: 300 26px "Cormorant Garamond", serif; cursor: pointer; }
+.ws-close:hover { color: var(--fg); }
 .ws-list { list-style: none; margin: 0; padding: 0; }
-.ws-list li { display: flex; align-items: center; gap: 12px; min-height: 40px; font-size: 22px; line-height: 40px; }
-.ws-list .txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.ws-list input[type=checkbox] { width: 20px; height: 20px; accent-color: #23211c; flex: none; cursor: pointer; }
-.ws-list li.done .txt { text-decoration: line-through; text-decoration-color: #23211c; color: #6b675d; }
-.ws-list li.cancelled .txt { text-decoration: line-through wavy #b5534c; color: #9a958a; font-style: italic; }
-.ws-list .act { font: 14px "JetBrains Mono", monospace; background: none; border: 0; color: #9a958a; cursor: pointer; min-width: 44px; min-height: 40px; }
-.ws-list .act:hover { color: #23211c; }
-.ws-empty { color: #9a958a; font-style: italic; font-size: 20px; line-height: 40px; }
+.ws-list li, .ws-add { display: flex; align-items: center; gap: 14px; height: 44px; font-size: 22px; }
+.ws-list .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-list input[type=checkbox] { -webkit-appearance: none; appearance: none; flex: none; width: 16px; height: 16px; margin: 0; border: 1px solid var(--fg); border-radius: 2px; background: transparent; cursor: pointer; display: grid; place-content: center; }
+.ws-list input[type=checkbox]:checked { background: var(--fg); }
+.ws-list input[type=checkbox]:focus-visible { outline: 1px solid var(--muted); outline-offset: 3px; }
+.ws-list li.done .txt { text-decoration: line-through; text-decoration-thickness: 1px; text-decoration-color: var(--fg); color: var(--muted); }
+.ws-list .del { flex: none; width: 44px; height: 44px; background: none; border: 0; color: #5f5d59; font: 300 22px "Cormorant Garamond", serif; cursor: pointer; }
+.ws-list .del:hover, .ws-list .del:focus-visible { color: var(--fg); outline: none; }
+.ws-add { padding-left: 30px; padding-right: 58px; }
+.ws-add input { flex: 1; min-width: 0; height: 44px; background: none; border: 0; outline: none; color: var(--fg); caret-color: var(--fg); font: 300 22px "Cormorant Garamond", serif; padding: 0; }

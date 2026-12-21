@@ -14,7 +14,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var ws = $('ws'), lock = $('wsLock'), book = $('wsBook'), form = $('wsForm'), pass = $('wsPass'),
-      title = $('wsTitle'), busy = false,
+      busy = false,
       add = $('wsAdd'), input = $('wsNew'), list = $('wsList');
   var enc = new TextEncoder(), dec = new TextDecoder();
   var key = null, current = null, items = [], opener = null;
@@ -48,32 +48,26 @@
     try { localStorage.setItem(store(current), JSON.stringify({ iv: b64(iv), ct: b64(ct) })); } catch (e) {}
   }
 
+  // One line per item: checkbox, the sentence, and a small × at the right edge.
   function render() {
     list.textContent = '';
-    if (!items.length) {
-      var e = document.createElement('li'); e.className = 'ws-empty'; e.textContent = 'nothing here yet.'; list.appendChild(e); return;
-    }
     items.forEach(function (it, i) {
       var li = document.createElement('li');
       if (it.state === 'done') li.className = 'done';
-      if (it.state === 'cancelled') li.className = 'cancelled';
       var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = it.state === 'done';
       cb.setAttribute('aria-label', 'done: ' + it.text);
       cb.addEventListener('change', function () { it.state = cb.checked ? 'done' : 'open'; render(); save(); });
-      var t = document.createElement('span'); t.className = 'txt'; t.textContent = it.text;
-      var cx = document.createElement('button'); cx.type = 'button'; cx.className = 'act';
-      cx.textContent = it.state === 'cancelled' ? 'undo' : 'cancel';
-      cx.addEventListener('click', function () { it.state = it.state === 'cancelled' ? 'open' : 'cancelled'; render(); save(); });
-      var del = document.createElement('button'); del.type = 'button'; del.className = 'act'; del.textContent = '×';
-      del.setAttribute('aria-label', 'remove: ' + it.text);
-      del.addEventListener('click', function () { items.splice(i, 1); render(); save(); });
-      li.appendChild(cb); li.appendChild(t); li.appendChild(cx); li.appendChild(del);
+      var t = document.createElement('span'); t.className = 'txt'; t.textContent = it.text; t.title = it.text;
+      var del = document.createElement('button'); del.type = 'button'; del.className = 'del'; del.textContent = '×';
+      del.setAttribute('aria-label', 'delete: ' + it.text);
+      del.addEventListener('click', function () { items.splice(i, 1); render(); save(); input.focus(); });
+      li.appendChild(cb); li.appendChild(t); li.appendChild(del);
       list.appendChild(li);
     });
   }
 
   async function openBook(name) {
-    current = name; title.textContent = NAMES[name];
+    current = name;
     items = await load(name);
     lock.hidden = true; book.hidden = false; render(); input.focus();
   }

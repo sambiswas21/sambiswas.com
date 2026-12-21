@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=JetBrains+Mono:wght@300&display=swap">
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
   <section id="top" class="hero">
@@ -60,23 +60,19 @@
       </form>
     </div>
     <div class="ws-book" id="wsBook" hidden>
-      <header class="ws-head">
-        <h2 id="wsTitle">workspace</h2>
-        <button type="button" class="ws-ghost" data-close>close</button>
-      </header>
+      <button type="button" class="ws-close" data-close aria-label="close">×</button>
+      <ul class="ws-list" id="wsList"></ul>
       <form class="ws-add" id="wsAdd" autocomplete="off">
         <label for="wsNew" class="sr">new item</label>
-        <input id="wsNew" placeholder="write something to do…" maxlength="300">
-        <button type="submit" class="ws-btn">add</button>
+        <input id="wsNew" maxlength="300" enterkeyhint="enter">
       </form>
-      <ul class="ws-list" id="wsList"></ul>
     </div>
   </div>
 
-  <script src="waves.js?v=9"></script>
-  <script src="sculpture.js?v=9"></script>
-  <script src="ripple.js?v=9"></script>
-  <script src="ball.js?v=9"></script>
-  <script src="workspace.js?v=9"></script>
+  <script src="waves.js?v=10"></script>
+  <script src="sculpture.js?v=10"></script>
+  <script src="ripple.js?v=10"></script>
+  <script src="ball.js?v=10"></script>
+  <script src="workspace.js?v=10"></script>
 </body>
 </html>
