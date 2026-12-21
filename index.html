@@ -2,13 +2,20 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="sam">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>Sam Biswas</title>
   <meta name="description" content="Sam Biswas: portfolio and about.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=JetBrains+Mono:wght@300;500&display=swap">
-  <link rel="stylesheet" href="styles.css?v=34">
+  <link rel="stylesheet" href="styles.css?v=35">
 </head>
 <body>
   <section id="top" class="hero">
@@ -56,7 +63,7 @@
         <input id="wsPass" type="password" autocomplete="current-password" enterkeyhint="go">
         <div class="ws-row">
           <button type="button" class="ws-ghost" data-close>close</button>
-          <button type="button" class="ws-fp" id="wsTouchGo" aria-label="unlock with touch id" title="touch id" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" d="M5.5 8.5A8 8 0 0 1 18.6 7.8M4 12.5a8 8 0 0 1 .6-2.3M20 12.5c0-1-.2-2-.5-2.8M7.5 19.5c1-1.6 1.5-3.6 1.5-6.5a3 3 0 0 1 6 0c0 1 0 2-.2 3M12 13c0 3.2-.8 5.8-2.3 8M17 15.5c-.3 1.9-.8 3.5-1.6 5M6.4 16.5c.4-1.1.6-2.3.6-3.5a5 5 0 0 1 10 0"/></svg></button>
+          <button type="button" class="ws-fp" id="wsTouchGo" aria-label="unlock with touch id" title="touch id" data-bio hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" d="M5.5 8.5A8 8 0 0 1 18.6 7.8M4 12.5a8 8 0 0 1 .6-2.3M20 12.5c0-1-.2-2-.5-2.8M7.5 19.5c1-1.6 1.5-3.6 1.5-6.5a3 3 0 0 1 6 0c0 1 0 2-.2 3M12 13c0 3.2-.8 5.8-2.3 8M17 15.5c-.3 1.9-.8 3.5-1.6 5M6.4 16.5c.4-1.1.6-2.3.6-3.5a5 5 0 0 1 10 0"/></svg></button>
         </div>
       </form>
     </div>
@@ -96,7 +103,8 @@
           <div class="ws-chat" id="wsChat" aria-live="polite"></div>
           <form class="ws-add ws-askf" id="wsAskForm" autocomplete="off">
             <label for="wsAskIn" class="sr">ask claude</label>
-            <input id="wsAskIn" maxlength="4000" enterkeyhint="send">
+            <textarea id="wsAskIn" rows="1" maxlength="8000" enterkeyhint="send" spellcheck="true"></textarea>
+            <button type="button" class="ws-mic" id="wsMic" aria-label="speak" title="speak" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
           </form>
         </div>
       </div>
@@ -131,10 +139,10 @@
     </div>
   </div>
 
-  <script src="waves.js?v=34"></script>
-  <script src="sculpture.js?v=34"></script>
-  <script src="ripple.js?v=34"></script>
-  <script src="ball.js?v=34"></script>
-  <script src="workspace.js?v=34"></script>
+  <script src="waves.js?v=35"></script>
+  <script src="sculpture.js?v=35"></script>
+  <script src="ripple.js?v=35"></script>
+  <script src="ball.js?v=35"></script>
+  <script src="workspace.js?v=35"></script>
 </body>
 </html>

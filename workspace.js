@@ -934,6 +934,33 @@
     }
   }
   askBtn.addEventListener('click', function () { if (!turning) setAsk(!askOn); });
+  // The question box grows with what is typed or dictated (Wispr Flow and the
+  // Mac's own dictation type straight into it). Enter sends, Shift+Enter is a
+  // new line, and the box keeps focus after sending so you can talk again.
+  function grow() { askIn.style.height = 'auto'; askIn.style.height = Math.min(askIn.scrollHeight, 180) + 'px'; }
+  askIn.addEventListener('input', grow);
+  askIn.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); askForm.requestSubmit ? askForm.requestSubmit() : askForm.dispatchEvent(new Event('submit', { cancelable: true })); }
+  });
+  // Mic: the browser's own speech recognition fills the box; you read it and
+  // press Enter. Hidden where the browser has none.
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $('wsMic'), rec = null;
+  mic.hidden = !SR;
+  function stopMic() { if (rec) { try { rec.stop(); } catch (e) {} } }
+  mic.addEventListener('click', function () {
+    if (rec) { stopMic(); return; }
+    var base = askIn.value.replace(/\s+$/, ''), done = '';
+    rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = navigator.language || 'en-US';
+    rec.onresult = function (ev) {
+      var interim = '';
+      for (var k = ev.resultIndex; k < ev.results.length; k++) {
+        if (ev.results[k].isFinal) done += ev.results[k][0].transcript; else interim += ev.results[k][0].transcript;
+      }
+      askIn.value = (base ? base + ' ' : '') + (done + interim).trim(); grow();
+    };
+    rec.onend = rec.onerror = function () { rec = null; mic.classList.remove('on'); askIn.focus(); };
+    try { rec.start(); mic.classList.add('on'); } catch (e) { rec = null; }
+  });
   newChat.addEventListener('click', function () {
     if (!chat || asking) return;
     chat.msgs = []; chat.log = []; chat.snap = ''; saveSlot('chat-' + current, chat); drawChat(); askIn.focus();
@@ -941,10 +968,10 @@
   askForm.addEventListener('submit', async function (e) {
     e.preventDefault();
     var v = askIn.value.trim(); if (!v || asking || !chat) return;
-    askIn.value = ''; asking = true;
+    stopMic(); askIn.value = ''; grow(); asking = true;
     chat.log.push({ r: 'me', t: v }); drawChat();
     try { await ask(v); } finally { asking = false; }
-    if (askOn && chat) drawChat();
+    if (askOn && chat) { drawChat(); askIn.focus(); }
   });
 
   // ----- Touch ID (passkey + PRF) -----
@@ -953,6 +980,10 @@
   // city click asks for Touch ID, the passkey unseals the password, and the
   // usual derivation runs. Nothing biometric reaches the site; the password
   // stays the fallback.
+  // iPhones and iPads unlock with Face ID; Macs with Touch ID.
+  var BIO = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'face id' : 'touch id';
+  ['wsTouch', 'wsTouchGo'].forEach(function (id) { var el = $(id); if (el.id === 'wsTouch') el.textContent = 'use ' + BIO; el.setAttribute('aria-label', 'unlock with ' + BIO); el.title = BIO; });
+  $('wsTouch').removeAttribute('aria-label');
   var TKEY = 'ws:touch', touchBtn = $('wsTouch'), heldPw = null;
   var PRF_SALT = enc.encode('sambiswas.com/workspaces/touch/v1');
   function touchRec() { try { var o = JSON.parse(localStorage.getItem(TKEY)); return o && o.id && o.ct ? o : null; } catch (e) { return null; } }
@@ -994,11 +1025,11 @@
       }
       var iv = rnd(12), ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, await prfKey(out), enc.encode(pw));
       localStorage.setItem(TKEY, JSON.stringify({ id: id, iv: b64(iv), ct: b64(ct) }));
-      touchBtn.textContent = 'touch id on';
-      setTimeout(function () { touchBtn.hidden = true; touchBtn.textContent = 'use touch id'; }, 1600);
+      touchBtn.textContent = BIO + ' on';
+      setTimeout(function () { touchBtn.hidden = true; touchBtn.textContent = 'use ' + BIO; }, 1600);
     } catch (e) {
       touchBtn.textContent = 'not available here';
-      setTimeout(function () { touchBtn.textContent = 'use touch id'; }, 1800);
+      setTimeout(function () { touchBtn.textContent = 'use ' + BIO; }, 1800);
     }
     touchBtn.disabled = false;
   }
@@ -1058,6 +1089,10 @@
     if (opener) opener.focus();
   }
 
+  // Opened from the home screen: go straight to the three cities.
+  if ((window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone) {
+    var ab = document.getElementById('about'); if (ab && !location.hash) setTimeout(function () { ab.scrollIntoView(); }, 0);
+  }
   Array.prototype.forEach.call(document.querySelectorAll('.city'), function (b) {
     b.addEventListener('click', function () { show(b.dataset.ws, b); });
   });
