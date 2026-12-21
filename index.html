@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=JetBrains+Mono:wght@300&display=swap">
-  <link rel="stylesheet" href="styles.css?v=23">
+  <link rel="stylesheet" href="styles.css?v=24">
 </head>
 <body>
   <section id="top" class="hero">
@@ -63,6 +63,7 @@
       <div class="ws-head">
         <h2 class="ws-title" id="wsTitle"></h2>
         <span class="ws-switches">
+          <button type="button" class="ws-switch" id="wsIcsBtn" hidden>import .ics</button>
           <button type="button" class="ws-switch" id="wsTpl" hidden>template</button>
           <button type="button" class="ws-switch" id="wsSwitch" hidden>contacts</button>
         </span>
@@ -90,6 +91,8 @@
           <input id="wsNew" maxlength="300" enterkeyhint="enter">
         </form>
       </div>
+      <div class="ws-classes" id="wsClasses" aria-label="classes" hidden></div>
+      <input type="file" id="wsIcs" accept=".ics,text/calendar" hidden>
       <nav class="ws-rail left" data-for="la" aria-label="school links" hidden>
         <a href="https://mail.google.com/mail/?authuser=sambiswa@usc.edu" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="1.5"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg><span>usc mail</span></a>
         <a href="https://mail.google.com/" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/></svg><span>gmail</span></a>
@@ -115,10 +118,10 @@
     </div>
   </div>
 
-  <script src="waves.js?v=23"></script>
-  <script src="sculpture.js?v=23"></script>
-  <script src="ripple.js?v=23"></script>
-  <script src="ball.js?v=23"></script>
-  <script src="workspace.js?v=23"></script>
+  <script src="waves.js?v=24"></script>
+  <script src="sculpture.js?v=24"></script>
+  <script src="ripple.js?v=24"></script>
+  <script src="ball.js?v=24"></script>
+  <script src="workspace.js?v=24"></script>
 </body>
 </html>

@@ -246,6 +246,7 @@
     render();
     if (contactsOn) showCompany();   // the contacts view owns the pager while it is open
     if (calOn) drawCal();
+    showClasses(calOn ? null : pg.date);
   }
   function today() {
     var d = new Date(), two = function (n) { return ('0' + n).slice(-2); };
@@ -426,7 +427,7 @@
   }
   cSwitch.addEventListener('click', function () {
     if (turning) return;
-    if (current === 'mumbai') setCalendar(!calOn); else setContacts(!contactsOn);
+    if (current === 'mumbai' || current === 'la') setCalendar(!calOn); else setContacts(!contactsOn);
   });
 
   // ----- calendar (personal notebook) -----
@@ -463,6 +464,8 @@
         b.appendChild(dots);
       }
       b.addEventListener('click', function () { openDay(k); });
+      b.addEventListener('mouseenter', function () { showClasses(k); });
+      b.addEventListener('focus', function () { showClasses(k); });
       calGrid.appendChild(b);
     })(d);
     for (var j = (first + days) % 7; j && j < 7; j++) { var t2 = document.createElement('span'); t2.className = 'cal-pad'; calGrid.appendChild(t2); }
@@ -482,12 +485,13 @@
   function setCalendar(on) {
     calOn = on;
     book.classList.toggle('cal', on);
+    icsBtn.hidden = !(on && current === 'la');
     cSwitch.textContent = on ? 'notes' : 'calendar';
     if (on) {
       dropBlank();
       var p = pages[page], m = p && p.date && /^(\d\d)\/\d\d\/(\d\d)$/.exec(p.date), t = new Date();
       calY = m ? 2000 + +m[2] : t.getFullYear(); calM = m ? +m[1] - 1 : t.getMonth();
-      drawCal(); sheetEl.scrollTop = 0;
+      drawCal(); sheetEl.scrollTop = 0; showClasses(null);
     } else { showPage(); input.focus(); }
   }
 
@@ -535,24 +539,94 @@
     if (pages[page] && pages[page].date && !dateBox.hidden) showPage();   // leave an edit untouched: show the saved date again
   });
 
+  // ----- class schedule (school notebook) -----
+  // Imported once from the USC .ics export and kept inside the encrypted
+  // school notebook. The left column lists the classes on the page's day
+  // (or, in the calendar, the day under the pointer; today by default).
+  var classesEl = $('wsClasses'), icsIn = $('wsIcs'), icsBtn = $('wsIcsBtn');
+  var WD = ['su', 'mo', 'tu', 'we', 'th', 'fr', 'sa'];
+  function parseIcs(text) {
+    var out = [];
+    text.replace(/\r?\n[ \t]/g, '').split(/BEGIN:VEVENT/).slice(1).forEach(function (ev) {
+      var get = function (k) { var m = new RegExp('^' + k + '(?:;[^:]*)?:(.*)$', 'm').exec(ev); return m ? m[1].trim() : ''; };
+      var st = get('DTSTART'), en = get('DTEND'), rr = get('RRULE'), sum = get('SUMMARY');
+      var ms = /(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)/.exec(st), me = /T(\d\d)(\d\d)/.exec(en);
+      if (!ms || !sum) return;
+      var days = (/BYDAY=([A-Z,]+)/.exec(rr) || [])[1];
+      var until = (/UNTIL=(\d{8})/.exec(rr) || [])[1];
+      var from = ms[1] + ms[2] + ms[3];
+      var dlist = days ? days.split(',').map(function (d) { return WD.indexOf(d.toLowerCase()); }) : [new Date(+ms[1], +ms[2] - 1, +ms[3]).getDay()];
+      var code = sum.split(':')[0].trim(), title = sum.indexOf(':') > 0 ? sum.slice(sum.indexOf(':') + 1).trim() : '';
+      var loc = get('LOCATION').replace(/\\,/g, ',').replace(/^([A-Za-z]+)(\d.*)$/, '$1 $2');
+      dlist.forEach(function (d) {
+        out.push({ code: code, title: title, day: d, start: ms[4] + ':' + ms[5], end: me ? me[1] + ':' + me[2] : '', loc: loc, from: from, until: until || (rr ? '99991231' : from) });
+      });
+    });
+    return out.sort(function (a, b) { return a.start < b.start ? -1 : 1; });
+  }
+  function ampm(t) {
+    var h = +t.slice(0, 2), m = t.slice(3);
+    return ((h + 11) % 12 + 1) + (m === '00' ? '' : ':' + m) + (h < 12 ? ' am' : ' pm');
+  }
+  function showClasses(k) {
+    if (current !== 'la') { classesEl.hidden = true; return; }
+    var t = new Date(), m = k && /^(\d\d)\/(\d\d)\/(\d\d)$/.exec(k);
+    var d = m ? new Date(2000 + +m[3], +m[1] - 1, +m[2]) : t;
+    var ymd = '' + d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2);
+    var list = (extra.schedule || []).filter(function (c) { return c.day === d.getDay() && c.from <= ymd && ymd <= c.until; });
+    classesEl.textContent = '';
+    var head = document.createElement('div'); head.className = 'cls-head';
+    head.textContent = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][d.getDay()] + ' ' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + ('0' + d.getDate()).slice(-2);
+    classesEl.appendChild(head);
+    if (!extra.schedule) {
+      var imp = document.createElement('div'); imp.className = 'cls-row cls-none'; imp.textContent = 'no schedule yet';
+      classesEl.appendChild(imp);
+    } else if (!list.length) {
+      var none = document.createElement('div'); none.className = 'cls-row cls-none'; none.textContent = 'no classes';
+      classesEl.appendChild(none);
+    }
+    list.forEach(function (c) {
+      var r = document.createElement('div'); r.className = 'cls-row'; r.title = c.code + (c.title ? ': ' + c.title : '');
+      var n = document.createElement('span'); n.className = 'cls-name'; n.textContent = c.code;
+      var x = document.createElement('span'); x.className = 'cls-meta'; x.textContent = ampm(c.start) + (c.loc ? ' · ' + c.loc : '');
+      r.appendChild(n); r.appendChild(x); classesEl.appendChild(r);
+    });
+    classesEl.hidden = false;
+    placeRails();
+  }
+  icsBtn.addEventListener('click', function () { icsIn.click(); });
+  icsIn.addEventListener('change', function () {
+    var f = icsIn.files && icsIn.files[0]; if (!f) return;
+    f.text().then(function (txt) {
+      var sched = parseIcs(txt); icsIn.value = '';
+      if (!sched.length || current !== 'la') return;
+      extra.schedule = sched; save(); showClasses(calOn ? null : (pages[page] && pages[page].date));
+      icsBtn.textContent = 'imported';
+      setTimeout(function () { icsBtn.textContent = 'import .ics'; }, 1600);
+    });
+  });
+
   // Link rails: shown only for the notebook they belong to, placed so each
   // row sits on one of the sheet's ruled lines, centred down the sheet.
   var rails = ws.querySelectorAll('.ws-rail'), sheet = list.parentNode;
   function placeRails() {
-    var rows = Math.floor(sheet.clientHeight / 44);
+    var rows = Math.floor(sheet.clientHeight / 44), top = 0;
+    // the day's classes (school) take the first rows; links sit below them if needed
+    var cls = classesEl.hidden ? 0 : classesEl.children.length;
+    classesEl.style.top = sheet.offsetTop + 'px';
     Array.prototype.forEach.call(rails, function (r) {
       if (r.hidden) return;
-      var n = r.children.length;
-      r.style.top = (sheet.offsetTop + Math.max(0, Math.round((rows - n) / 2)) * 44) + 'px';
+      top = Math.max(top, Math.max(cls ? cls + 1 : 0, Math.round((rows - r.children.length) / 2)));
     });
+    Array.prototype.forEach.call(rails, function (r) { r.style.top = (sheet.offsetTop + top * 44) + 'px'; });
   }
   window.addEventListener('resize', placeRails);
 
   async function openBook(name) {
     current = name; title.textContent = NAMES[name];
     Array.prototype.forEach.call(rails, function (r) { r.hidden = r.dataset.for !== name; });
-    cSwitch.hidden = !((name === 'ny' && SYNC) || name === 'mumbai'); contactsOn = false; calOn = false; tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl');
-    book.classList.remove('contacts'); book.classList.remove('cal'); cSwitch.textContent = name === 'mumbai' ? 'calendar' : 'contacts';
+    cSwitch.hidden = !((name === 'ny' && SYNC) || name === 'mumbai' || name === 'la'); contactsOn = false; calOn = false; tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); icsBtn.hidden = true; classesEl.hidden = true;
+    book.classList.remove('contacts'); book.classList.remove('cal'); cSwitch.textContent = name === 'ny' ? 'contacts' : 'calendar';
     var got = await load(name); pages = got.pages; extra = got.extra;
     page = pages.length - 1;
     lock.hidden = true; book.hidden = false; showPage(); placeRails(); input.focus();
@@ -571,7 +645,7 @@
     // memory, so every city click asks for the password afresh.
     clearInterval(idleTimer); flush();
     clearInterval(cTimer); contactsOn = false; companies = []; lastRows = ''; cpage = 0; cTable.textContent = ''; book.classList.remove('contacts');
-    calOn = false; calGrid.textContent = ''; book.classList.remove('cal');
+    calOn = false; calGrid.textContent = ''; book.classList.remove('cal'); icsBtn.hidden = true; classesEl.hidden = true;
     tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); tplBtn.textContent = 'template';
     key = null; tok = null; items = []; pages = []; extra = {}; page = 0; current = null; list.textContent = ''; input.value = '';
     book.hidden = true;

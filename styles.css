@@ -162,3 +162,14 @@ a:hover { color: var(--muted); }
 .ws-tpl input:focus { border-color: rgba(255,255,255,.4); }
 .ws-tpl-hint { margin: 0; font: 300 12px "JetBrains Mono", monospace; letter-spacing: .04em; color: rgba(236,235,232,.3); }
 @media (max-width: 700px) { .ws-row-c { grid-template-columns: 1fr 1fr 70px; } }
+
+/* School: that day's classes in the left column, one ruled line each. */
+.ws-classes { position: absolute; right: calc(100% + 80px); top: 0; width: max-content; max-width: 260px; display: flex; flex-direction: column; }
+.ws-classes .cls-head { height: 44px; display: flex; align-items: center; font: 300 12px "JetBrains Mono", monospace; letter-spacing: .1em; color: rgba(236,235,232,.35); }
+.ws-classes .cls-row { height: 44px; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.ws-classes .cls-row::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: rgba(236,235,232,.6); flex: none; }
+.ws-classes .cls-none::before { display: none; }
+.ws-classes .cls-none { font: 300 13px "JetBrains Mono", monospace; color: rgba(236,235,232,.3); }
+.ws-classes .cls-name { font: 300 20px "Cormorant Garamond", serif; color: var(--fg); }
+.ws-classes .cls-meta { font: 300 12px "JetBrains Mono", monospace; letter-spacing: .03em; color: rgba(236,235,232,.5); }
+@media (max-width: 1260px) { .ws-classes { display: none; } }
