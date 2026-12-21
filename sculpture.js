@@ -68,7 +68,8 @@
 
   // Size the characters so the sculpture spans about 70% of the screen width.
   function fit() {
-    var w = window.innerWidth * 0.7, h = window.innerHeight * 0.62;
+    var narrow = window.innerWidth < 700;
+    var w = window.innerWidth * (narrow ? 0.94 : 0.7), h = window.innerHeight * 0.62;
     var size = Math.min(w / (COLS * 0.6), h / ROWS);
     pre.style.fontSize = Math.max(4, size).toFixed(2) + 'px';
   }
