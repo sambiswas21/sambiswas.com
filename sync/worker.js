@@ -11,9 +11,6 @@
 // and SHEET_KEY (the key written in that script). For "ask Claude" it needs
 // the secret ANTHROPIC_API_KEY; the browser sends the conversation, this
 // server adds the key and fixed settings, and passes Claude's reply back.
-// The twice-daily email: the site PUTs a plain-text summary of the three
-// notebooks to /digest-data; the sheet's Apps Script calls /digest?key=SHEET_KEY
-// at 11 am and 6 pm Pacific, and this server has Claude write the email.
 const ORIGINS = ['https://sambiswas.com', 'https://www.sambiswas.com'];
 const BOOKS = ['mumbai', 'la', 'ny'];
 // encrypted stores: the notebooks, Claude's shared memory, one conversation per notebook
@@ -59,10 +56,8 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
     const reply = (body, status) => new Response(body, { status, headers: { ...h, 'Content-Type': 'application/json' } });
 
-    const url = new URL(req.url);
-    const name = url.pathname.replace(/^\/+/, '');
-    if (name === 'digest') return digest(url, env, h);
-    if (!STORES.includes(name) && !['contacts', 'ask', 'digest-data'].includes(name)) return reply('{}', 404);
+    const name = new URL(req.url).pathname.replace(/^\/+/, '');
+    if (!STORES.includes(name) && name !== 'contacts' && name !== 'ask') return reply('{}', 404);
 
     const tok = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
     if (!/^[0-9a-f]{64}$/.test(tok)) return reply('{}', 401);
@@ -77,15 +72,6 @@ export default {
       let j = null; try { j = await r.json(); } catch (e) {}
       if (!j || !Array.isArray(j.rows)) return reply('{}', 502);
       return reply(JSON.stringify({ rows: j.rows }), 200);
-    }
-    if (name === 'digest-data') {
-      if (req.method !== 'PUT') return reply('{}', 405);
-      const body = await req.text();
-      if (body.length > 300_000) return reply('{}', 413);
-      let o; try { o = JSON.parse(body); } catch (e) { return reply('{}', 400); }
-      if (typeof o.text !== 'string') return reply('{}', 400);
-      await env.NOTES.put('digest:data', JSON.stringify({ text: o.text, t: Date.now() }));
-      return reply('{}', 200);
     }
     if (name === 'ask') {
       if (req.method !== 'POST') return reply('{}', 405);
@@ -137,69 +123,3 @@ export default {
     return reply('{}', 405);
   },
 };
-
-// ----- the twice-daily email -----
-const GIST = {
-  type: 'object',
-  properties: {
-    quote: { type: 'string', description: 'A genuine Stoic quote, exact wording' },
-    author: { type: 'string', description: 'e.g. Marcus Aurelius, Meditations 4.3' },
-    headline: { type: 'string', description: 'One line on the shape of the day' },
-    personal: { type: 'array', items: { type: 'string' } },
-    school: { type: 'array', items: { type: 'string' } },
-    work: { type: 'array', items: { type: 'string' } },
-  },
-  required: ['quote', 'author', 'headline', 'personal', 'school', 'work'],
-  additionalProperties: false,
-};
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-async function digest(url, env, h) {
-  const json = (o, status) => new Response(JSON.stringify(o), { status, headers: { ...h, 'Content-Type': 'application/json' } });
-  if (!env.SHEET_KEY || url.searchParams.get('key') !== env.SHEET_KEY) return json({ error: 'no' }, 401);
-  if (!env.ANTHROPIC_API_KEY) return json({ error: 'no ANTHROPIC_API_KEY' }, 503);
-  const raw = await env.NOTES.get('digest:data');
-  if (!raw) return json({ error: 'no summary yet: open a notebook on the site once' }, 404);
-  const data = JSON.parse(raw);
-  const used = JSON.parse((await env.NOTES.get('digest:quotes')) || '[]');
-  const now = new Date();
-  const la = now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles', weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  const evening = +now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', hour12: false }) >= 15;
-  const ageH = Math.round((Date.now() - data.t) / 36e5);
-  const prompt = [
-    `It is ${la} in Los Angeles. Write Sam's ${evening ? 'evening' : 'midday'} gist email from the summary of their three notebooks below (personal = Mumbai, school = Los Angeles, work = New York).`,
-    'For each notebook give 2 to 4 short bullets: what is pending, what is coming up, what needs attention, and anything slipping (lines carried over or untouched for days). Be specific and brief, like a sharp chief of staff. If a notebook has nothing pending, one bullet saying so is enough.',
-    evening ? 'It is the evening email: lean toward what got done today and what to set up for tomorrow.' : 'It is the midday email: lean toward what matters for the rest of today.',
-    ageH > 24 ? `The summary is ${ageH} hours old (Sam has not opened the notebooks since); say so in the headline.` : '',
-    'Open with one genuine, accurately quoted Stoic line (Marcus Aurelius, Seneca, Epictetus, Musonius Rufus, etc.) that fits the day. Do not use any of these recent quotes: ' + (used.length ? used.map(q => '"' + q + '"').join('; ') : '(none)'),
-    '<summary>\n' + data.text + '\n</summary>',
-  ].filter(Boolean).join('\n\n');
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
-    body: JSON.stringify({
-      model: 'claude-opus-5-5', max_tokens: 16000,
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: GIST } },
-      fallbacks: 'default',
-      messages: [{ role: 'user', content: prompt }],
-    }),
-  });
-  const res = await r.json().catch(() => null);
-  const txt = res && res.content && (res.content.find(b => b.type === 'text') || {}).text;
-  let g; try { g = JSON.parse(txt); } catch (e) { return json({ error: 'claude failed', status: r.status, detail: res }, 502); }
-  await env.NOTES.put('digest:quotes', JSON.stringify([g.quote, ...used].slice(0, 60)));
-
-  const day = now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles', weekday: 'short', month: 'short', day: 'numeric' }).toLowerCase();
-  const subject = `${evening ? 'evening' : 'midday'} gist · ${day}`;
-  const sect = (title, items) => `<tr><td style="padding:22px 0 6px;font:12px/1 'JetBrains Mono',Menlo,monospace;letter-spacing:.14em;color:#8a8a86;text-transform:lowercase">${title}</td></tr>` +
-    items.map(i => `<tr><td style="padding:3px 0 3px 14px;font:15px/1.6 Georgia,serif;color:#1a1a1a">&ndash;&nbsp; ${esc(i)}</td></tr>`).join('');
-  const html = `<div style="background:#ffffff;padding:28px 0"><table role="presentation" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;width:100%">
-<tr><td style="padding:0 0 18px;border-bottom:1px solid #e4e4e0"><div style="font:italic 19px/1.5 Georgia,serif;color:#111">&ldquo;${esc(g.quote)}&rdquo;</div><div style="padding-top:8px;font:12px/1 Menlo,monospace;color:#8a8a86">${esc(g.author)}</div></td></tr>
-<tr><td style="padding:18px 0 0;font:15px/1.6 Georgia,serif;color:#111">${esc(g.headline)}</td></tr>
-${sect('personal · mumbai', g.personal)}${sect('school · los angeles', g.school)}${sect('work · new york', g.work)}
-<tr><td style="padding:28px 0 0;font:11px/1.4 Menlo,monospace;color:#b0b0aa"><a href="https://sambiswas.com/#about" style="color:#b0b0aa">sambiswas.com</a></td></tr>
-</table></div>`;
-  const list = a => a.map(i => '- ' + i).join('\n');
-  const text = `"${g.quote}"\n${g.author}\n\n${g.headline}\n\npersonal\n${list(g.personal)}\n\nschool\n${list(g.school)}\n\nwork\n${list(g.work)}\n`;
-  return json({ subject, html, text }, 200);
-}
