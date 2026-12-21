@@ -46,7 +46,7 @@ a:hover { color: var(--muted); }
 .lead .city:hover, .lead .city:focus-visible { border-color: var(--muted); outline: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-.ws { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.86); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.ws { position: fixed; inset: 0; z-index: 20; background: #000; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .ws[hidden], .ws [hidden] { display: none !important; }
 .ws-card { width: min(380px, 100%); display: flex; flex-direction: column; gap: 10px; }
 .ws-kicker { margin: 0 0 8px; font-style: italic; color: var(--muted); font-size: 18px; }
@@ -62,14 +62,15 @@ a:hover { color: var(--muted); }
 .ws-ghost:hover { color: var(--fg); border-color: var(--muted); }
 
 /* the notebook page: black paper, white ink */
-.ws-book { position: relative; width: min(760px, 100%); min-height: min(70svh, 620px); max-height: calc(100svh - 40px); overflow: auto; background: #000; color: var(--fg);
-  padding: 40px clamp(8px, 3vw, 24px) 40px; background-image: repeating-linear-gradient(transparent 0 43px, rgba(255,255,255,.16) 43px 44px); background-attachment: local; background-position: 0 40px; }
-.ws-close { position: absolute; top: 0; right: 0; width: 44px; height: 40px; background: none; border: 0; color: var(--muted); font: 300 26px "Cormorant Garamond", serif; cursor: pointer; }
-.ws-close:hover { color: var(--fg); }
+.ws-book { width: min(760px, 100%); height: min(86svh, 760px); display: flex; flex-direction: column; background: #000; color: var(--fg); padding: 8px clamp(8px, 3vw, 24px) 0; }
+.ws-title { margin: 0 0 6px; font-size: 30px; font-weight: 300; font-style: italic; letter-spacing: .02em; }
+.ws-sheet { flex: 1; min-height: 0; overflow: auto; background-image: repeating-linear-gradient(transparent 0 43px, rgba(255,255,255,.16) 43px 44px); background-attachment: local; }
+.ws-back { align-self: flex-start; min-height: 44px; padding: 0; margin: 6px 0 4px; background: none; border: 0; color: rgba(236,235,232,.38); font: 300 18px "Cormorant Garamond", serif; letter-spacing: .04em; cursor: pointer; }
+.ws-back:hover, .ws-back:focus-visible { color: var(--fg); outline: none; }
 .ws-list { list-style: none; margin: 0; padding: 0; }
 .ws-list li, .ws-add { display: flex; align-items: center; gap: 14px; height: 44px; font-size: 22px; }
 .ws-list .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-list input[type=checkbox] { -webkit-appearance: none; appearance: none; flex: none; width: 16px; height: 16px; margin: 0; border: 1px solid var(--fg); border-radius: 2px; background: transparent; cursor: pointer; display: grid; place-content: center; }
+.ws-list input[type=checkbox] { -webkit-appearance: none; appearance: none; flex: none; width: 16px; height: 16px; margin: 0; border: 1px solid var(--fg); border-radius: 2px; background: transparent; cursor: pointer; }
 .ws-list input[type=checkbox]:checked { background: var(--fg); }
 .ws-list input[type=checkbox]:focus-visible { outline: 1px solid var(--muted); outline-offset: 3px; }
 .ws-list li.done .txt { text-decoration: line-through; text-decoration-thickness: 1px; text-decoration-color: var(--fg); color: var(--muted); }

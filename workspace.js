@@ -10,11 +10,11 @@
   var SALT = 'sambiswas.com/workspaces/v1';
   var CHECK = '58ab360ba4aa3b4cbe43bf6cb35e1ff975ba7d99567a573cad451b6bf8ed7652';
   var ROUNDS = 250000;
-  var NAMES = { mumbai: 'mumbai · personal', la: 'los angeles · school', ny: 'new york · internship' };
+  var NAMES = { mumbai: 'personal', la: 'school', ny: 'work' };
 
   var $ = function (id) { return document.getElementById(id); };
   var ws = $('ws'), lock = $('wsLock'), book = $('wsBook'), form = $('wsForm'), pass = $('wsPass'),
-      busy = false,
+      title = $('wsTitle'), busy = false,
       add = $('wsAdd'), input = $('wsNew'), list = $('wsList');
   var enc = new TextEncoder(), dec = new TextDecoder();
   var key = null, current = null, items = [], opener = null;
@@ -67,7 +67,7 @@
   }
 
   async function openBook(name) {
-    current = name;
+    current = name; title.textContent = NAMES[name];
     items = await load(name);
     lock.hidden = true; book.hidden = false; render(); input.focus();
   }
