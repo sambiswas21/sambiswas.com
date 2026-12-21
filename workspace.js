@@ -240,6 +240,7 @@
     prev.disabled = page === 0;
     next.disabled = page === pages.length - 1 && blank(pg);   // nothing to flip to, and nothing to start a new page from
     render();
+    if (contactsOn) showCompany();   // the contacts view owns the pager while it is open
   }
   function today() {
     var d = new Date(), two = function (n) { return ('0' + n).slice(-2); };
@@ -249,18 +250,16 @@
   // Flipping turns the page: the old one slides off to the side and fades,
   // the next one comes in from the other side.
   var sheetEl = list.parentNode, turning = false;
-  function turn(to) {
-    if (turning || to === page || (to < page && prev.disabled) || (to > page && next.disabled)) return;
-    var dir = to > page ? 1 : -1, els = [dateForm, sheetEl];
-    if (!els[0].animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { go(to); return; }
+  function animateTurn(els, dir, swap) {
+    if (!els[0].animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { swap(); return; }
     turning = true;
     var out = els.map(function (el) {
       return el.animate([{ transform: 'none', opacity: 1 },
         { transform: 'translateX(' + (-dir * 40) + 'px) rotateY(' + (dir * 8) + 'deg)', opacity: 0 }],
         { duration: 160, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
     });
-    out[1].onfinish = function () {
-      go(to);
+    out[out.length - 1].onfinish = function () {
+      swap();
       els.forEach(function (el, k) {
         out[k].cancel();
         el.animate([{ transform: 'translateX(' + (dir * 40) + 'px) rotateY(' + (-dir * 8) + 'deg)', opacity: 0 },
@@ -269,6 +268,11 @@
       turning = false;
     };
   }
+  function turn(to) {
+    if (contactsOn) { cturn(to); return; }
+    if (turning || to === page || (to < page && prev.disabled) || (to > page && next.disabled)) return;
+    animateTurn([dateForm, sheetEl], to > page ? 1 : -1, function () { go(to); });
+  }
   function go(to) {
     // An untouched page is dropped when you flip away from it.
     if (blank(pages[page]) && pages.length > 1) { pages.splice(page, 1); if (to > page) to--; }
@@ -276,8 +280,8 @@
     page = Math.max(0, Math.min(to, pages.length - 1));
     showPage(); save();
   }
-  prev.addEventListener('click', function () { turn(page - 1); });
-  next.addEventListener('click', function () { turn(page + 1); });
+  prev.addEventListener('click', function () { if (!contactsOn) turn(page - 1); });
+  next.addEventListener('click', function () { if (!contactsOn) turn(page + 1); });
 
   // Keyboard: left/right arrows flip pages (unless you are typing in a line
   // that has text), Esc goes back to the homepage.
@@ -287,8 +291,76 @@
     if (a && a.tagName === 'INPUT' && a.type !== 'checkbox' && a.value && a !== dateIn) return;
     if (a === dateIn && a.value && a.value !== today()) return;
     e.preventDefault();
-    turn(page + (e.key === 'ArrowRight' ? 1 : -1));
+    turn((contactsOn ? cpage : page) + (e.key === 'ArrowRight' ? 1 : -1));
   });
+  prev.addEventListener('click', function () { if (contactsOn) cturn(cpage - 1); }, true);
+  next.addEventListener('click', function () { if (contactsOn) cturn(cpage + 1); }, true);
+
+  // ----- contacts (work notebook) -----
+  // A live view of the "Outreach contacts" Google Sheet: one page per company,
+  // rows of name / position / email. The sync server fetches the sheet only
+  // for an unlocked session; it refreshes every 30 seconds while open.
+  var contactsOn = false, cpage = 0, companies = [], cTimer = 0, lastRows = '';
+  var cSwitch = $('wsSwitch'), cCompany = $('wsCompany'), cTable = $('wsTable');
+  function buildCompanies(rows) {
+    var head = (rows[0] || []).map(function (h) { return String(h).trim().toLowerCase(); });
+    var col = function (n, d) { var i = head.indexOf(n); return i < 0 ? d : i; };
+    var ci = col('company', 0), ni = col('name', 1), pi = col('position', 2), ei = col('email', 3);
+    var by = {};
+    rows.slice(1).forEach(function (r) {
+      var c = String(r[ci] || '').trim(), n = String(r[ni] || '').trim();
+      if (!c && !n) return;
+      c = c || '—';
+      (by[c] = by[c] || []).push({ name: n, pos: String(r[pi] || '').trim(), email: String(r[ei] || '').trim() });
+    });
+    return Object.keys(by).sort(function (a, b) { return a.localeCompare(b, undefined, { sensitivity: 'base' }); })
+      .map(function (c) { return { name: c, people: by[c].sort(function (a, b) { return a.name.localeCompare(b.name); }) }; });
+  }
+  function showCompany() {
+    cTable.textContent = '';
+    var co = companies[cpage];
+    cCompany.textContent = co ? co.name : (lastRows ? 'no contacts yet' : '');
+    count.textContent = companies.length > 1 ? (cpage + 1) + ' / ' + companies.length : '';
+    prev.disabled = cpage <= 0; next.disabled = cpage >= companies.length - 1;
+    if (!co) return;
+    co.people.forEach(function (p) {
+      var row = document.createElement('div'); row.className = 'ws-row-c';
+      var n = document.createElement('span'); n.className = 'c-name'; n.textContent = p.name; n.title = p.name;
+      var r = document.createElement('span'); r.className = 'c-pos'; r.textContent = p.pos; r.title = p.pos;
+      var e;
+      if (p.email) { e = document.createElement('a'); e.href = 'mailto:' + p.email; e.textContent = p.email; }
+      else e = document.createElement('span');
+      e.className = 'c-mail'; e.title = p.email;
+      row.appendChild(n); row.appendChild(r); row.appendChild(e);
+      cTable.appendChild(row);
+    });
+  }
+  function cturn(to) {
+    if (turning || to === cpage || to < 0 || to >= companies.length) return;
+    animateTurn([cCompany, sheetEl], to > cpage ? 1 : -1, function () { cpage = to; showCompany(); });
+  }
+  async function refreshContacts() {
+    var r = await remote('GET', 'contacts');
+    if (!contactsOn || !r || !r.rows) return;
+    var key = JSON.stringify(r.rows);
+    if (key === lastRows) return;
+    var was = companies[cpage] && companies[cpage].name;
+    lastRows = key; companies = buildCompanies(r.rows);
+    var k = companies.findIndex(function (c) { return c.name === was; });
+    cpage = k >= 0 ? k : Math.min(cpage, Math.max(0, companies.length - 1));
+    showCompany();
+  }
+  function setContacts(on) {
+    contactsOn = on;
+    book.classList.toggle('contacts', on);
+    cSwitch.textContent = on ? 'notes' : 'contacts';
+    clearInterval(cTimer);
+    if (on) {
+      showCompany(); refreshContacts();
+      cTimer = setInterval(refreshContacts, 30000);
+    } else { showPage(); input.focus(); }
+  }
+  cSwitch.addEventListener('click', function () { if (!turning) setContacts(!contactsOn); });
 
   // Accepts 12/21/26, 12 21 26, 12-21-26 or 122126; stores MM/DD/YY.
   function parseDate(v) {
@@ -350,6 +422,7 @@
   async function openBook(name) {
     current = name; title.textContent = NAMES[name];
     Array.prototype.forEach.call(rails, function (r) { r.hidden = r.dataset.for !== name; });
+    cSwitch.hidden = !(name === 'ny' && SYNC); contactsOn = false; book.classList.remove('contacts'); cSwitch.textContent = 'contacts';
     pages = await load(name);
     page = pages.length - 1;
     lock.hidden = true; book.hidden = false; showPage(); placeRails(); input.focus();
@@ -367,6 +440,7 @@
     // Closing locks everything again: the key and the notes are dropped from
     // memory, so every city click asks for the password afresh.
     clearInterval(idleTimer); flush();
+    clearInterval(cTimer); contactsOn = false; companies = []; lastRows = ''; cpage = 0; cTable.textContent = ''; book.classList.remove('contacts');
     key = null; tok = null; items = []; pages = []; page = 0; current = null; list.textContent = ''; input.value = '';
     book.hidden = true;
     ws.hidden = true; document.body.style.overflow = ''; pass.value = '';

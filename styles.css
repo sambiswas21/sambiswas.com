@@ -111,3 +111,19 @@ a:hover { color: var(--muted); }
 .ws-rail svg { width: 17px; height: 17px; flex: none; }
 .ws-rail .gap { height: 44px; }
 @media (max-width: 1260px) { .ws-rail { display: none; } }
+
+/* Contacts view (work notebook): same sheet, rows of name / position / email. */
+.ws-head { display: flex; align-items: baseline; justify-content: space-between; }
+.ws-switch { background: none; border: 0; padding: 0; min-height: 44px; color: rgba(236,235,232,.4); font: 300 18px "Cormorant Garamond", serif; letter-spacing: .04em; cursor: pointer; }
+.ws-switch:hover, .ws-switch:focus-visible { color: var(--fg); outline: none; }
+.ws-company { display: none; height: 40px; margin-bottom: 4px; align-items: center; font: 300 16px "JetBrains Mono", monospace; letter-spacing: .06em; color: var(--muted); }
+.ws-table { display: none; }
+.ws-book.contacts .ws-date, .ws-book.contacts .ws-list, .ws-book.contacts .ws-add { display: none; }
+.ws-book.contacts .ws-company { display: flex; }
+.ws-book.contacts .ws-table { display: block; }
+.ws-row-c { display: grid; grid-template-columns: 1.1fr 1.1fr 1.3fr; gap: 18px; align-items: center; height: 44px; font-size: 20px; }
+.ws-row-c span, .ws-row-c a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-row-c .c-pos { color: var(--muted); font-style: italic; }
+.ws-row-c .c-mail { font: 300 14px "JetBrains Mono", monospace; letter-spacing: .02em; color: rgba(236,235,232,.6); }
+.ws-row-c a.c-mail:hover { color: var(--fg); }
+@media (max-width: 700px) { .ws-row-c { grid-template-columns: 1fr 1fr; } .ws-row-c .c-pos { display: none; } }

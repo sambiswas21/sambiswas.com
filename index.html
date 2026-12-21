@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=JetBrains+Mono:wght@300&display=swap">
-  <link rel="stylesheet" href="styles.css?v=19">
+  <link rel="stylesheet" href="styles.css?v=20">
 </head>
 <body>
   <section id="top" class="hero">
@@ -60,7 +60,10 @@
       </form>
     </div>
     <div class="ws-book" id="wsBook" hidden>
-      <h2 class="ws-title" id="wsTitle"></h2>
+      <div class="ws-head">
+        <h2 class="ws-title" id="wsTitle"></h2>
+        <button type="button" class="ws-switch" id="wsSwitch" hidden>contacts</button>
+      </div>
       <form class="ws-date" id="wsDateForm" autocomplete="off">
         <label for="wsDate" class="sr">date (mm/dd/yy)</label>
         <span class="ws-date-box">
@@ -69,7 +72,9 @@
         </span>
         <button type="button" class="ws-date-text" id="wsDateText" hidden></button>
       </form>
+      <div class="ws-company" id="wsCompany"></div>
       <div class="ws-sheet">
+        <div class="ws-table" id="wsTable"></div>
         <ul class="ws-list" id="wsList"></ul>
         <form class="ws-add" id="wsAdd" autocomplete="off">
           <label for="wsNew" class="sr">new item</label>
@@ -101,10 +106,10 @@
     </div>
   </div>
 
-  <script src="waves.js?v=19"></script>
-  <script src="sculpture.js?v=19"></script>
-  <script src="ripple.js?v=19"></script>
-  <script src="ball.js?v=19"></script>
-  <script src="workspace.js?v=19"></script>
+  <script src="waves.js?v=20"></script>
+  <script src="sculpture.js?v=20"></script>
+  <script src="ripple.js?v=20"></script>
+  <script src="ball.js?v=20"></script>
+  <script src="workspace.js?v=20"></script>
 </body>
 </html>
