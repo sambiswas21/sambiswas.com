@@ -1,6 +1,6 @@
 :root { --bg: #000; --fg: #ecebe8; --muted: #9a9894; --line: #1f1f1f; }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; background: #000; }
 body { margin: 0; background: var(--bg); color: var(--fg); font-family: "Cormorant Garamond", "Times New Roman", serif; font-weight: 300; -webkit-font-smoothing: antialiased; }
 a { color: var(--fg); text-decoration: none; transition: color .2s; }
 a:hover { color: var(--muted); }
@@ -20,7 +20,7 @@ a:hover { color: var(--muted); }
 
 .block { max-width: 980px; margin: 0 auto; padding: 140px clamp(20px, 4vw, 56px) 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 32px; }
 .block h2 { margin: 6px 0 0; font-size: 18px; font-weight: 400; font-style: italic; color: var(--muted); }
-.block p { margin: 0 0 18px; font-size: 20px; line-height: 1.65; color: #c9c7c3; }
+.block p { margin: 0 0 10px; font-size: 20px; line-height: 1.65; color: #c9c7c3; }
 .block .lead { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.2; color: var(--fg); margin-bottom: 28px; }
 .contact { padding-bottom: 72px; }
 .links { display: flex; flex-wrap: wrap; gap: 32px; font-size: clamp(26px, 3vw, 36px); }
