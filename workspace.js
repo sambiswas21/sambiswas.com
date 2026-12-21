@@ -235,11 +235,39 @@
   function showPage() {
     var pg = pages[page]; items = pg.items;
     if (pg.date) { dateText.textContent = pg.date; dateText.hidden = false; dateBox.hidden = true; }
-    else { dateIn.value = ''; paintGhost(); dateBox.hidden = false; dateText.hidden = true; }
+    else { dateIn.value = today(); paintGhost(); dateBox.hidden = false; dateText.hidden = true; }   // a new page starts on today's date
     count.textContent = pages.length > 1 ? (page + 1) + ' / ' + pages.length : '';
     prev.disabled = page === 0;
     next.disabled = page === pages.length - 1 && blank(pg);   // nothing to flip to, and nothing to start a new page from
     render();
+  }
+  function today() {
+    var d = new Date(), two = function (n) { return ('0' + n).slice(-2); };
+    return two(d.getMonth() + 1) + '/' + two(d.getDate()) + '/' + two(d.getFullYear() % 100);
+  }
+
+  // Flipping turns the page: the old one slides off to the side and fades,
+  // the next one comes in from the other side.
+  var sheetEl = list.parentNode, turning = false;
+  function turn(to) {
+    if (turning || to === page || (to < page && prev.disabled) || (to > page && next.disabled)) return;
+    var dir = to > page ? 1 : -1, els = [dateForm, sheetEl];
+    if (!els[0].animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { go(to); return; }
+    turning = true;
+    var out = els.map(function (el) {
+      return el.animate([{ transform: 'none', opacity: 1 },
+        { transform: 'translateX(' + (-dir * 40) + 'px) rotateY(' + (dir * 8) + 'deg)', opacity: 0 }],
+        { duration: 160, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+    });
+    out[1].onfinish = function () {
+      go(to);
+      els.forEach(function (el, k) {
+        out[k].cancel();
+        el.animate([{ transform: 'translateX(' + (dir * 40) + 'px) rotateY(' + (-dir * 8) + 'deg)', opacity: 0 },
+          { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(0,0,.2,1)' });
+      });
+      turning = false;
+    };
   }
   function go(to) {
     // An untouched page is dropped when you flip away from it.
@@ -248,8 +276,19 @@
     page = Math.max(0, Math.min(to, pages.length - 1));
     showPage(); save();
   }
-  prev.addEventListener('click', function () { go(page - 1); });
-  next.addEventListener('click', function () { go(page + 1); });
+  prev.addEventListener('click', function () { turn(page - 1); });
+  next.addEventListener('click', function () { turn(page + 1); });
+
+  // Keyboard: left/right arrows flip pages (unless you are typing in a line
+  // that has text), Esc goes back to the homepage.
+  ws.addEventListener('keydown', function (e) {
+    if (book.hidden || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    var a = document.activeElement;
+    if (a && a.tagName === 'INPUT' && a.type !== 'checkbox' && a.value && a !== dateIn) return;
+    if (a === dateIn && a.value && a.value !== today()) return;
+    e.preventDefault();
+    turn(page + (e.key === 'ArrowRight' ? 1 : -1));
+  });
 
   // Accepts 12/21/26, 12 21 26, 12-21-26 or 122126; stores MM/DD/YY.
   function parseDate(v) {
@@ -269,6 +308,7 @@
     ghost.appendChild(hiddenPart);
     ghost.appendChild(document.createTextNode(MASK.slice(v.length)));
   }
+  dateIn.addEventListener('focus', function () { dateIn.select(); });   // typing replaces the pre-filled date
   dateIn.addEventListener('input', function (e) {
     var d = dateIn.value.replace(/\D/g, '').slice(0, 6);
     var adding = !(e.inputType && e.inputType.indexOf('delete') === 0);
@@ -342,6 +382,7 @@
   add.addEventListener('submit', function (e) {
     e.preventDefault();
     var v = input.value.trim(); if (!v) return;
+    if (!pages[page].date) pages[page].date = parseDate(dateIn.value) || today();   // the first line fixes the page's date
     items.push({ text: v, state: 'open', at: Date.now() });
     input.value = ''; showPage(); save();
   });
