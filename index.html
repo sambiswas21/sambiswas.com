@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=JetBrains+Mono:wght@300;500&display=swap">
-  <link rel="stylesheet" href="styles.css?v=35">
+  <link rel="stylesheet" href="styles.css?v=36">
 </head>
 <body>
   <section id="top" class="hero">
@@ -75,6 +75,7 @@
           <button type="button" class="ws-switch" id="wsNewChat" hidden>new chat</button>
           <button type="button" class="ws-switch" id="wsSwitch" hidden>contacts</button>
           <button type="button" class="ws-switch" id="wsAsk" hidden>ask</button>
+          <button type="button" class="ws-switch" id="wsSpend" aria-label="spending" hidden>$</button>
         </span>
       </div>
       <form class="ws-date" id="wsDateForm" autocomplete="off">
@@ -99,6 +100,17 @@
           <label for="wsNew" class="sr">new item</label>
           <input id="wsNew" maxlength="300" enterkeyhint="enter">
         </form>
+        <div class="ws-spend" id="wsSpendBox">
+          <form class="sp-entry" id="spEntry" autocomplete="off">
+            <input id="spD" class="sp-d" inputmode="numeric" maxlength="8" aria-label="date (mm/dd)" enterkeyhint="next">
+            <input id="spW" class="sp-w" maxlength="120" aria-label="what" enterkeyhint="next">
+            <button type="button" class="sp-tag" id="spC" aria-label="category"></button>
+            <span class="sp-amt"><span aria-hidden="true">$</span><input id="spA" inputmode="decimal" maxlength="10" aria-label="amount" enterkeyhint="done"></span>
+            <span aria-hidden="true"></span>
+          </form>
+          <div class="sp-rows" id="spRows"></div>
+          <div class="sp-review" id="spReview"></div>
+        </div>
         <div class="ws-chatbox">
           <div class="ws-chat" id="wsChat" aria-live="polite"></div>
           <form class="ws-add ws-askf" id="wsAskForm" autocomplete="off">
@@ -130,6 +142,7 @@
           <button type="button" class="ws-back ws-touch" id="wsCarry" hidden>carry over</button>
           <button type="button" class="ws-back ws-touch" id="wsTouch" hidden>use touch id</button>
         </span>
+        <span class="ws-spfoot"><span class="sp-tot" id="spTot"></span><button type="button" class="ws-back sp-rv" id="spRv">review</button></span>
         <div class="ws-pager">
           <button type="button" class="ws-nav" id="wsPrev" aria-label="previous entry">&lt;</button>
           <span class="ws-count" id="wsCount"></span>
@@ -137,12 +150,13 @@
         </div>
       </div>
     </div>
+    <div class="sp-menu" id="spMenu" role="menu" hidden></div>
   </div>
 
-  <script src="waves.js?v=35"></script>
-  <script src="sculpture.js?v=35"></script>
-  <script src="ripple.js?v=35"></script>
-  <script src="ball.js?v=35"></script>
-  <script src="workspace.js?v=35"></script>
+  <script src="waves.js?v=36"></script>
+  <script src="sculpture.js?v=36"></script>
+  <script src="ripple.js?v=36"></script>
+  <script src="ball.js?v=36"></script>
+  <script src="workspace.js?v=36"></script>
 </body>
 </html>

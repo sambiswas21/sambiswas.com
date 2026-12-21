@@ -199,7 +199,7 @@
     if (i === page) showPage(); else animateTurn([dateForm, sheetEl], i > page ? 1 : -1, function () { page = i; showPage(); });
   }
   function paintCarry() {
-    var n = (calOn || contactsOn || askOn) ? 0 : carryList().length;
+    var n = (calOn || contactsOn || askOn || spendOn) ? 0 : carryList().length;
     carryBtn.hidden = !n; carryBtn.textContent = 'carry over ' + n;
   }
   carryBtn.addEventListener('click', carryOver);
@@ -302,6 +302,7 @@
     render(); paintCarry();
     if (contactsOn) showCompany();   // the contacts view owns the pager while it is open
     if (calOn) drawCal();
+    if (spendOn) drawSpend();
     showClasses(calOn ? null : pg.date);
   }
   function today() {
@@ -343,14 +344,15 @@
     page = Math.max(0, Math.min(to, pages.length - 1));
     showPage(); save();
   }
-  prev.addEventListener('click', function () { if (!contactsOn && !calOn && !askOn) turn(page - 1); });
-  next.addEventListener('click', function () { if (!contactsOn && !calOn && !askOn) turn(page + 1); });
+  prev.addEventListener('click', function () { if (!contactsOn && !calOn && !askOn && !spendOn) turn(page - 1); });
+  next.addEventListener('click', function () { if (!contactsOn && !calOn && !askOn && !spendOn) turn(page + 1); });
 
   // Keyboard: left/right arrows flip pages (unless you are typing in a line
   // that has text), Esc goes back to the homepage.
   ws.addEventListener('keydown', function (e) {
     if (book.hidden || askOn || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
     var a = document.activeElement;
+    if (spendOn) { if (!spMenu.hidden || (a && a.tagName === 'INPUT' && a.value)) return; e.preventDefault(); spFlip(e.key === 'ArrowRight' ? 1 : -1); return; }
     if (a && a.tagName === 'INPUT' && a.type !== 'checkbox' && a.value && a !== dateIn) return;
     if (a === dateIn && a.value && a.value !== today()) return;
     e.preventDefault();
@@ -541,6 +543,7 @@
     });
   }
   function setCalendar(on) {
+    if (on && spendOn) spendOff();
     calOn = on;
     book.classList.toggle('cal', on);
     cSwitch.textContent = on ? 'notes' : 'calendar';
@@ -550,6 +553,279 @@
       calY = m ? 2000 + +m[2] : t.getFullYear(); calM = m ? +m[1] - 1 : t.getMonth();
       drawCal(); sheetEl.scrollTop = 0; showClasses(null);
     } else { showPage(); input.focus(); }
+  }
+
+  // ----- spending (personal notebook) -----
+  // The "$" view: one line per spend (what, amount; the date starts on today)
+  // with a category guessed from the words. A click on the category corrects
+  // it, and the correction is remembered for next time. "review" totals a
+  // week (Monday to Sunday) or a month by category. Everything lives in the
+  // personal notebook's encrypted extra.spend, amounts in cents.
+  var CATS = [['food', 'food & drinks out'], ['groceries', 'groceries'], ['transport', 'transport'], ['shopping', 'shopping'],
+    ['out', 'going out'], ['subs', 'subscriptions'], ['gifts', 'gifts'], ['other', 'other']];
+  var CAT = {}; CATS.forEach(function (c) { CAT[c[0]] = c[1]; });
+  var WORDS = {
+    food: 'coffee,sb,starbucks,cafe,café,latte,matcha,boba,chai,tea,lunch,dinner,breakfast,brunch,restaurant,pizza,burger,burgers,sushi,ramen,taco,tacos,chipotle,sweetgreen,cava,bagel,donut,smoothie,juice,dessert,ice cream,doordash,uber eats,ubereats,grubhub,postmates,swiggy,zomato,food,snack,snacks,meal,in-n-out,mcdonalds,blue bottle,philz,dunkin',
+    groceries: 'grocery,groceries,trader joe,trader joes,trader joe\'s,tj,tjs,whole foods,ralphs,vons,safeway,sprouts,costco,aldi,instacart,blinkit,zepto,bigbasket,supermarket,produce',
+    transport: 'uber,lyft,taxi,cab,metro,bus,train,gas,fuel,petrol,parking,flight,flights,airline,airfare,lime,bird,scooter,toll,ola,rapido,amtrak,waymo,caltrain,subway,mta',
+    shopping: 'amazon,target,walmart,clothes,shoes,nike,adidas,zara,uniqlo,h&m,mall,apple store,best buy,ikea,shirt,jacket,jeans,hoodie,myntra,flipkart,book,books,headphones,charger',
+    out: 'ticket,tickets,concert,movie,movies,cinema,club,bar,drinks,party,game,show,lakers,dodgers,bowling,event,festival,museum,karaoke',
+    subs: 'spotify,netflix,hulu,disney+,disney plus,youtube premium,icloud,chatgpt,claude,notion,prime,subscription,membership,gym,hbo,apple music,apple tv',
+    gifts: 'gift,gifts,present,birthday,flowers,bouquet'
+  };
+  var KW = [];
+  Object.keys(WORDS).forEach(function (c) { WORDS[c].split(',').forEach(function (w) { KW.push([w, c]); }); });
+  KW.sort(function (a, b) { return b[0].length - a[0].length; });   // "uber eats" before "uber"
+  function norm(s) { return String(s).toLowerCase().replace(/[^a-z0-9&+'\-é ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function guess(w) {
+    var s = norm(w), learnt = extra.spendLearn || {};
+    if (!s) return 'other';
+    if (learnt[s]) return learnt[s];
+    for (var k = 0; k < KW.length; k++) if ((' ' + s + ' ').indexOf(' ' + KW[k][0] + ' ') >= 0) return KW[k][1];
+    return learnt['^' + s.split(' ')[0]] || 'other';
+  }
+  function learn(w, c) {
+    var s = norm(w); if (!s) return;
+    var l = extra.spendLearn = extra.spendLearn || {};
+    l[s] = c; l['^' + s.split(' ')[0]] = c;
+    var ks = Object.keys(l); if (ks.length > 600) ks.slice(0, ks.length - 600).forEach(function (k) { delete l[k]; });
+  }
+  function mk(tag, cls, txt) { var n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; }
+  function dstr(d) { return dkey(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function toDate(s) { return new Date(2000 + +s.slice(6, 8), +s.slice(0, 2) - 1, +s.slice(3, 5)); }
+  function addDays(d, n) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; }
+  function monday(d) { return addDays(d, -((d.getDay() + 6) % 7)); }
+  function curStart(kind) { var t = new Date(); return kind === 'week' ? monday(t) : new Date(t.getFullYear(), t.getMonth(), 1); }
+  function shift(kind, start, dir) { return kind === 'week' ? addDays(start, 7 * dir) : new Date(start.getFullYear(), start.getMonth() + dir, 1); }
+  function period(kind, start) { return { kind: kind, start: start, end: shift(kind, start, 1) }; }
+  function inRange(e, p) { var t = toDate(e.d); return t >= p.start && t < p.end; }
+  function rangeText(p) { return p.kind === 'week' ? dstr(p.start).slice(0, 5) + ' – ' + dstr(addDays(p.end, -1)).slice(0, 5) : MONTHS[p.start.getMonth()] + ' ' + p.start.getFullYear(); }
+  function money(c) { return '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function cents(v) {
+    var m = /^\$?\s*(\d{0,7})(?:[.,](\d{0,2}))?$/.exec(String(v).trim());
+    if (!m || (!m[1] && !m[2])) return null;
+    var c = (+m[1] || 0) * 100 + (m[2] ? +(m[2] + '0').slice(0, 2) : 0);
+    return c > 0 ? c : null;
+  }
+  function total(es) { return es.reduce(function (s, e) { return s + e.a; }, 0); }
+  function sumBy(es) { var o = {}; es.forEach(function (e) { o[e.c] = (o[e.c] || 0) + e.a; }); return o; }
+  function newest(es) { return es.slice().sort(function (a, b) { var x = sortable(a.d), y = sortable(b.d); return x === y ? b.at - a.at : (y > x ? 1 : -1); }); }
+  function spends() { return extra.spend || (extra.spend = []); }
+  // mm/dd (this year, or last year if that would be in the future) or mm/dd/yy
+  function spDate(v) {
+    var d = v.replace(/\D/g, ''); if (d.length !== 4 && d.length !== 6) return null;
+    var m = +d.slice(0, 2), day = +d.slice(2, 4), now = new Date();
+    var dt = new Date(d.length === 6 ? 2000 + +d.slice(4, 6) : now.getFullYear(), m - 1, day);
+    if (m < 1 || m > 12 || dt.getMonth() !== m - 1) return null;
+    if (d.length === 4 && dt > addDays(now, 1)) dt.setFullYear(dt.getFullYear() - 1);
+    return dstr(dt);
+  }
+
+  var spendOn = false, spReview = false, spKind = 'week', spStart = null, spOpen = {}, spPicked = null, menuFor = null;
+  var spendBtn = $('wsSpend'), spEntry = $('spEntry'), spD = $('spD'), spW = $('spW'), spC = $('spC'), spA = $('spA'),
+      spRows = $('spRows'), spRevEl = $('spReview'), spMenu = $('spMenu'), spTot = $('spTot'), spRv = $('spRv');
+
+  function setSpend(on) {
+    if (on) { if (calOn) setCalendar(false); if (askOn) setAsk(false); }
+    spendOn = on; spReview = false; spKind = 'week'; spStart = curStart('week'); spOpen = {};
+    book.classList.toggle('spend', on); book.classList.remove('spreview');
+    spendBtn.textContent = on ? 'notes' : '$';
+    closeMenu();
+    if (on) { resetEntry(); drawSpend(); sheetEl.scrollTop = 0; spW.focus(); } else { showPage(); input.focus(); }
+    paintCarry();
+  }
+  spendBtn.addEventListener('click', function () { if (!turning) setSpend(!spendOn); });
+
+  function navBtn(txt, dir, label, off) {
+    var b = mk('button', 'sp-nav', txt); b.type = 'button'; b.setAttribute('aria-label', label); b.disabled = !!off;
+    b.addEventListener('click', function () { spFlip(dir); });
+    return b;
+  }
+  function drawSpend() {
+    if (!spendOn) return;
+    closeMenu();
+    var p = period(spKind, spStart), es = spends().filter(function (e) { return inRange(e, p); });
+    var cur = +spStart === +curStart(spKind), unit = spKind;
+    var l = mk('span', 'sp-hl'), r = mk('span', 'sp-hr');
+    cCompany.textContent = '';
+    if (!spReview) {
+      l.textContent = 'spending · ' + (cur ? 'this week' : 'week of ' + dstr(p.start).slice(0, 5));
+      r.appendChild(navBtn('<', -1, 'previous week')); r.appendChild(mk('span', null, rangeText(p))); r.appendChild(navBtn('>', 1, 'next week', cur));
+      spRows.textContent = '';
+      newest(es).forEach(function (e) { spRows.appendChild(spRow(e, false)); });
+      spTot.textContent = (cur ? 'this week ' : 'that week ') + money(total(es));
+      spRv.textContent = 'review';
+    } else {
+      l.appendChild(document.createTextNode('review · '));
+      l.appendChild(navBtn('<', -1, 'previous ' + unit)); l.appendChild(mk('span', null, rangeText(p))); l.appendChild(navBtn('>', 1, 'next ' + unit, cur));
+      ['week', 'month'].forEach(function (k) {
+        var t = mk('button', 'sp-tab' + (k === spKind ? ' on' : ''), k); t.type = 'button';
+        t.addEventListener('click', function () { if (k !== spKind) { toKind(k); spOpen = {}; drawSpend(); } });
+        r.appendChild(t);
+      });
+      drawReview(p, es);
+      spTot.textContent = ''; spRv.textContent = 'spends';
+    }
+    cCompany.appendChild(l); cCompany.appendChild(r);
+    book.classList.toggle('spreview', spReview);
+  }
+  // keep roughly the same stretch of time when switching week <-> month
+  function toKind(k) {
+    var anchor = spKind === 'week' ? spStart : (+spStart === +curStart('month') ? new Date() : spStart);
+    spKind = k; spStart = k === 'week' ? monday(anchor) : new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+  }
+  function drawReview(p, es) {
+    spRevEl.textContent = '';
+    var tot = total(es), before = total(spends().filter(function (e) { return inRange(e, period(spKind, shift(spKind, p.start, -1))); }));
+    var head = mk('div', 'sp-total'), diff = tot - before;
+    head.appendChild(mk('span', 'big', money(tot)));
+    head.appendChild(mk('span', 'vs', (diff < 0 ? '−' : '+') + money(Math.abs(diff)) + ' vs last ' + spKind));
+    spRevEl.appendChild(head);
+    var by = sumBy(es);
+    CATS.map(function (c) { return c[0]; }).filter(function (k) { return k !== 'other' || by.other; })
+      .sort(function (a, b) { return (by[b] || 0) - (by[a] || 0); })
+      .forEach(function (k) {
+        var v = by[k] || 0, row = mk('button', 'sp-cat' + (v ? '' : ' zero') + (spOpen[k] && v ? ' open' : ''));
+        row.type = 'button'; row.setAttribute('aria-expanded', spOpen[k] && v ? 'true' : 'false');
+        var bar = mk('span', 'sp-bar'), fill = mk('i'); fill.style.width = (tot ? v / tot * 100 : 0) + '%'; bar.appendChild(fill);
+        row.appendChild(mk('span', 'n', CAT[k])); row.appendChild(bar);
+        row.appendChild(mk('span', 'pct', v ? (Math.round(v / tot * 100) || '<1') + '%' : '–'));
+        row.appendChild(mk('span', 'sp-a', v ? money(v) : '$0'));
+        if (v) row.addEventListener('click', function () { spOpen[k] = !spOpen[k]; drawSpend(); }); else row.disabled = true;
+        spRevEl.appendChild(row);
+        if (spOpen[k] && v) newest(es.filter(function (e) { return e.c === k; })).forEach(function (e) { spRevEl.appendChild(spRow(e, true)); });
+      });
+  }
+  // one spend: date, what, category, amount, ×. Double-click (or double-tap)
+  // the words or the amount to change them; click the category to pick another.
+  function twice(n, fn) {
+    var at = 0;
+    n.addEventListener('click', function () { var t = Date.now(); if (t - at < 400) { at = 0; fn(); } else at = t; });
+  }
+  function spRow(e, inner) {
+    var row = mk('div', 'sp-row' + (inner ? ' inner' : ''));
+    var w = mk('span', 'sp-w', e.w), c = mk('button', 'sp-c', CAT[e.c] || 'other'), a = mk('span', 'sp-a', money(e.a)), x = mk('button', 'del', '×');
+    w.title = e.w; c.type = 'button'; x.type = 'button'; x.setAttribute('aria-label', 'delete: ' + e.w);
+    c.addEventListener('click', function () { openMenu(c, e.c, function (k) { e.c = k; learn(e.w, k); save(); drawSpend(); }); });
+    x.addEventListener('click', function () { var L = spends(), i = L.indexOf(e); if (i >= 0) L.splice(i, 1); save(); drawSpend(); });
+    twice(w, function () { spEdit(w, e, 'w'); }); twice(a, function () { spEdit(a, e, 'a'); });
+    [mk('span', 'sp-d', e.d.slice(0, 5)), w, c, a, x].forEach(function (n) { row.appendChild(n); });
+    return row;
+  }
+  function spEdit(n, e, f) {
+    var inp = mk('input', 'sp-edit ' + (f === 'a' ? 'sp-a' : 'sp-w')), done = false;
+    inp.value = f === 'a' ? (e.a / 100).toFixed(2) : e.w; if (f === 'a') inp.inputMode = 'decimal';
+    function finish(keep) {
+      if (done) return; done = true;
+      var v = inp.value.trim();
+      if (keep && f === 'w' && v && v !== e.w) { e.w = v.slice(0, 120); save(); }
+      if (keep && f === 'a') { var c = cents(v); if (c && c !== e.a) { e.a = c; save(); } }
+      drawSpend();
+    }
+    inp.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); finish(true); spW.focus(); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); }
+    });
+    inp.addEventListener('blur', function () { finish(true); });
+    n.parentNode.replaceChild(inp, n); inp.focus(); inp.select();
+  }
+
+  // the entry line
+  function paintTag() {
+    var k = spPicked || guess(spW.value), none = !spPicked && !spW.value.trim();
+    spC.textContent = none ? 'category' : CAT[k]; spC.dataset.k = k; spC.classList.toggle('blank', none);
+  }
+  function resetEntry() { spW.value = ''; spA.value = ''; spPicked = null; spD.value = dstr(new Date()).slice(0, 5); paintTag(); }
+  spW.addEventListener('input', paintTag);
+  spC.addEventListener('click', function () { openMenu(spC, spC.dataset.k, function (k) { spPicked = k; paintTag(); (spA.value ? spW : spA).focus(); }); });
+  spD.addEventListener('focus', function () { spD.select(); });
+  spD.addEventListener('input', function (e) {
+    var d = spD.value.replace(/\D/g, '').slice(0, 6), adding = !(e.inputType && e.inputType.indexOf('delete') === 0), o = d.slice(0, 2);
+    if (d.length > 2 || (adding && d.length === 2)) o += '/';
+    o += d.slice(2, 4);
+    if (d.length > 4) o += '/' + d.slice(4);
+    spD.value = o;
+  });
+  spD.addEventListener('blur', function () { if (!spDate(spD.value)) spD.value = dstr(new Date()).slice(0, 5); });
+  spA.addEventListener('input', function () { var v = spA.value.replace(/[^\d.,]/g, ''); if (v !== spA.value) spA.value = v; });
+  function spSave() {
+    var w = spW.value.trim(), c = cents(spA.value), d = spDate(spD.value) || dstr(new Date());
+    if (!w) { spW.focus(); return; }
+    if (!c) { spA.focus(); spA.select(); return; }
+    if (spPicked) learn(w, spPicked);
+    spends().push({ id: rid(), d: d, w: w.slice(0, 120), c: spPicked || guess(w), a: c, at: Date.now() });
+    save();
+    resetEntry(); drawSpend(); spW.focus();
+  }
+  spEntry.addEventListener('submit', function (e) { e.preventDefault(); });
+  spEntry.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    if (e.target === spD) spW.focus();
+    else if (e.target === spW) { if (spA.value) spSave(); else spA.focus(); }
+    else if (e.target === spA) spSave();
+  });
+
+  // category picker
+  function openMenu(anchor, cur, pick) {
+    closeMenu(); spMenu.textContent = '';
+    CATS.forEach(function (c) {
+      var b = mk('button', c[0] === cur ? 'on' : '', c[1]); b.type = 'button'; b.setAttribute('role', 'menuitem');
+      b.addEventListener('click', function () { closeMenu(); pick(c[0]); });
+      spMenu.appendChild(b);
+    });
+    spMenu.hidden = false;
+    var r = anchor.getBoundingClientRect(), h = spMenu.offsetHeight, top = r.bottom + 4;
+    if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 4);
+    spMenu.style.top = top + 'px'; spMenu.style.left = Math.max(8, Math.min(r.left, innerWidth - spMenu.offsetWidth - 8)) + 'px';
+    menuFor = anchor;
+    (spMenu.querySelector('.on') || spMenu.firstChild).focus();
+  }
+  function closeMenu() { spMenu.hidden = true; menuFor = null; }
+  // leave the $ view quietly (another view is opening in its place)
+  function spendOff() { spendOn = false; spReview = false; book.classList.remove('spend'); book.classList.remove('spreview'); spendBtn.textContent = '$'; closeMenu(); }
+  spMenu.addEventListener('keydown', function (e) {
+    var bs = Array.prototype.slice.call(spMenu.children), i = bs.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); bs[(i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); }
+  });
+  document.addEventListener('pointerdown', function (e) { if (!spMenu.hidden && !spMenu.contains(e.target) && e.target !== menuFor) closeMenu(); }, true);
+  sheetEl.addEventListener('scroll', function () { if (!spMenu.hidden) closeMenu(); });
+  // Esc: closes the picker, then clears a half-typed line, then goes up a level
+  ws.addEventListener('keydown', function (e) {
+    if (!spendOn || e.key !== 'Escape') return;
+    if (!spMenu.hidden) { e.preventDefault(); var a = menuFor; closeMenu(); if (a) a.focus(); return; }
+    if (spEntry.contains(document.activeElement) && (spW.value || spA.value)) { e.preventDefault(); resetEntry(); spW.focus(); }
+  });
+  function spFlip(dir) {
+    if (turning) return;
+    var ns = shift(spKind, spStart, dir); if (ns > curStart(spKind)) return;
+    animateTurn([cCompany, sheetEl], dir, function () { spStart = ns; spOpen = {}; drawSpend(); });
+  }
+  spRv.addEventListener('click', function () {
+    spReview = !spReview; spOpen = {};
+    if (!spReview) toKind('week');
+    drawSpend(); sheetEl.scrollTop = 0;
+    if (!spReview) spW.focus();
+  });
+  // for Claude: totals by category, and (for this notebook) the recent entries
+  function spendLines(sp, full, out) {
+    if (!sp || !sp.length) return;
+    var now = new Date();
+    function line(label, p) {
+      var es = sp.filter(function (e) { return inRange(e, p); }), by = sumBy(es);
+      var parts = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }).map(function (k) { return CAT[k] + ' ' + money(by[k]); });
+      out.push('  ' + label + ' (' + rangeText(p) + '): ' + money(total(es)) + (parts.length ? ' = ' + parts.join(', ') : ''));
+    }
+    out.push('', 'spending log (US dollars; weeks run Monday to Sunday):');
+    line('this week', period('week', curStart('week')));
+    if (full) line('last week', period('week', shift('week', curStart('week'), -1)));
+    line('this month', period('month', curStart('month')));
+    if (full) {
+      line('last month', period('month', shift('month', curStart('month'), -1)));
+      var since = addDays(now, -90), es = newest(sp.filter(function (e) { return toDate(e.d) >= since; })).slice(0, 300);
+      if (es.length) out.push('  entries, last 90 days (date | what | category | amount):');
+      es.forEach(function (e) { out.push('    ' + e.d + ' | ' + e.w + ' | ' + CAT[e.c] + ' | ' + money(e.a)); });
+    }
   }
 
   // Accepts 12/21/26, 12 21 26, 12-21-26 or 122126; stores MM/DD/YY.
@@ -694,7 +970,7 @@
   var askOn = false, asking = false, chat = null, me = null, chatName = null;
   var askBtn = $('wsAsk'), newChat = $('wsNewChat'), chatEl = $('wsChat'), askForm = $('wsAskForm'), askIn = $('wsAskIn');
   var ROLE = {
-    mumbai: 'This is the PERSONAL notebook (Mumbai): personal life, goals, habits, health, people, the day-to-day. Its pages include days opened from a month calendar.',
+    mumbai: 'This is the PERSONAL notebook (Mumbai): personal life, goals, habits, health, people, the day-to-day. Its pages include days opened from a month calendar. It also keeps Sam\'s spending log (the $ view): each spend with its date, what it was, a category and the amount in dollars. Sam is happy for you to use it: totals, trends, where the money goes, and patterns worth pointing out.',
     la: 'This is the SCHOOL notebook (Los Angeles): USC coursework, classes, deadlines, exams, clubs. The class schedule from the USC calendar comes with the notebook.',
     ny: 'This is the WORK notebook (New York): internships, recruiting, investing, startup and outreach work. It comes with Sam\'s outreach contacts (one list per company, each person with a status) and the email template Sam uses for outreach.'
   };
@@ -766,6 +1042,7 @@
       if (!used.length) out.push('(no lines yet)');
       used.forEach(function (pg) { pageLines(pg, out); });
       var mem = (bk.extra && bk.extra.memory) || [];
+      if (o === 'mumbai') spendLines(bk.extra && bk.extra.spend, false, out);
       if (mem.length) { out.push('its memory notes:'); mem.forEach(function (n) { out.push('  - ' + n.t); }); }
       var log = conv && conv.log ? conv.log.filter(function (m) { return !m.e; }).slice(-6) : [];
       if (log.length) {
@@ -799,6 +1076,7 @@
       out.push('', 'class schedule:');
       extra.schedule.forEach(function (c) { out.push('  ' + c.code + (c.title ? ' (' + c.title + ')' : '') + ', ' + WN[c.day] + ' ' + ampm(c.start) + (c.end ? '-' + ampm(c.end) : '') + (c.loc ? ', ' + c.loc : '') + ', ' + c.from + ' to ' + c.until); });
     }
+    if (name === 'mumbai') spendLines(extra.spend, true, out);
     out.push('', 'memory about Sam (all notebooks):');
     (me.notes.length ? me.notes : [{ t: '(none yet)' }]).forEach(function (n) { out.push('  - ' + n.t); });
     out.push('memory for this notebook:');
@@ -919,7 +1197,7 @@
   }
   async function setAsk(on) {
     if (on && !SYNC) return;
-    if (on) { if (calOn) setCalendar(false); if (contactsOn) setContacts(false); }
+    if (on) { if (calOn) setCalendar(false); if (contactsOn) setContacts(false); if (spendOn) spendOff(); }
     askOn = on; book.classList.toggle('ask', on);
     askBtn.textContent = on ? 'notes' : 'ask'; newChat.hidden = !on;
     paintCarry();
@@ -1058,6 +1336,7 @@
     current = name; title.textContent = NAMES[name];
     Array.prototype.forEach.call(rails, function (r) { r.hidden = r.dataset.for !== name; });
     cSwitch.hidden = !((name === 'ny' && SYNC) || name === 'mumbai' || name === 'la'); contactsOn = false; calOn = false; tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); classesEl.hidden = true;
+    spendBtn.hidden = name !== 'mumbai'; spendOff();
     askBtn.hidden = !SYNC; askOn = false; book.classList.remove('ask'); newChat.hidden = true;
     book.classList.remove('contacts'); book.classList.remove('cal'); cSwitch.textContent = name === 'ny' ? 'contacts' : 'calendar';
     var got = await load(name); pages = got.pages; extra = got.extra;
@@ -1081,6 +1360,7 @@
     clearInterval(cTimer); contactsOn = false; companies = []; lastRows = ''; cpage = 0; cTable.textContent = ''; book.classList.remove('contacts');
     calOn = false; calGrid.textContent = ''; book.classList.remove('cal'); classesEl.hidden = true;
     tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); tplBtn.textContent = 'template';
+    spendOff(); spRows.textContent = ''; spRevEl.textContent = ''; spW.value = ''; spA.value = '';
     heldPw = null; touchBtn.hidden = true; busy = false; fromCal = false;
     askOn = false; asking = false; chat = null; me = null; chatName = null; chatEl.textContent = ''; book.classList.remove('ask'); askBtn.textContent = 'ask'; newChat.hidden = true; carryBtn.hidden = true;
     key = null; tok = null; items = []; pages = []; extra = {}; page = 0; current = null; list.textContent = ''; input.value = '';
@@ -1102,6 +1382,7 @@
   function up() {
     if (!book.hidden && !turning) {
       if (askOn) { setAsk(false); return; }
+      if (spendOn) { if (spReview) { spReview = false; spOpen = {}; toKind('week'); drawSpend(); spW.focus(); } else setSpend(false); return; }
       if (fromCal && !calOn && !contactsOn) { fromCal = false; setCalendar(true); return; }
     }
     hide();
