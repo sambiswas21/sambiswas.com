@@ -1,4 +1,5 @@
-// Tap anywhere: a small football drops from a random spot at the top,
+// Tap anywhere: a small American football, drawn in the same shaded text
+// characters as the sculpture, drops from a random spot at the top,
 // bounces off the rotating sculpture wherever its surface happens to face,
 // and falls away. Every drop differs: start point, sideways drift, bounciness
 // and the sculpture's rotation at the moment of impact all vary.
@@ -29,8 +30,10 @@
     // Mostly aim somewhere above the sculpture so it usually gets hit.
     if (r && r.bottom > 0 && r.top < H && Math.random() < 0.85) x = rand(r.left + r.width * 0.12, r.right - r.width * 0.12);
     else x = rand(W * 0.1, W * 0.9);
-    var rad = Math.max(9, Math.min(16, W / 70));
-    balls.push({ x: x, y: -rad - rand(0, 40), vx: rand(-60, 60), vy: rand(0, 120), r: rad, a: rand(0, 6.28), e: rand(0.55, 0.8), cool: 0 });
+    var len = Math.max(42, Math.min(80, W / 18));   // half-length of the ball
+    var rad = len * 0.62;                            // collision radius
+    balls.push({ x: x, y: -len - rand(0, 40), vx: rand(-60, 60), vy: rand(0, 120), r: rad, A: len, B: len * 0.58,
+                 a: rand(0, 6.28), w: rand(-4, 4), e: rand(0.55, 0.8), cool: 0 });
     if (balls.length > MAX) balls.shift();
     if (!raf) { prev = performance.now(); raf = requestAnimationFrame(step); }
   }
@@ -53,42 +56,58 @@
       var flick = rand(80, 220) * (Math.random() < 0.5 ? -1 : 1) * (0.5 + hit.spin * 40);
       b.vx += -ny * flick; b.vy += nx * flick;
       b.x += nx * 3; b.y += ny * 3;
+      b.w = rand(-9, 9) + flick / 40;              // a hit sets it tumbling
       b.cool = 0.08;
       return;
     }
   }
 
+  var RAMP = " .,-~:;=!*#%@";
+  var fs = 10, cw = 6;
+  function fontSize() {
+    var pre = document.getElementById('sculpture');
+    var f = pre ? parseFloat(getComputedStyle(pre).fontSize) : 10;
+    fs = Math.max(5, (f || 10) * 0.85); cw = fs * 0.6;
+    g.font = '300 ' + fs + 'px "JetBrains Mono", ui-monospace, monospace';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ecebe8';
+  }
+
+  // Shade a prolate "football" (long axis A, short axis B) cell by cell in
+  // text characters, rotated by b.a, with a lace stripe across the top.
   function drawBall(b) {
-    g.save();
-    g.translate(b.x, b.y); g.rotate(b.a);
-    var r = b.r;
-    g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2);
-    g.fillStyle = '#f5f5f4'; g.fill();
-    g.lineWidth = Math.max(1, r * 0.08); g.strokeStyle = '#111'; g.stroke();
-    // Centre pentagon plus five spokes to partial panels at the rim.
-    g.beginPath();
-    for (var i = 0; i < 5; i++) {
-      var t = -Math.PI / 2 + i * Math.PI * 2 / 5;
-      var x = Math.cos(t) * r * 0.36, y = Math.sin(t) * r * 0.36;
-      if (i) g.lineTo(x, y); else g.moveTo(x, y);
+    var ca = Math.cos(b.a), sa = Math.sin(b.a), A = b.A, B = b.B;
+    var lx = -0.5, ly = -0.65, lz = 0.58;
+    for (var py = -A; py <= A; py += fs) {
+      for (var px = -A; px <= A; px += cw) {
+        // Into the ball's own frame.
+        var u = px * ca + py * sa, v = -px * sa + py * ca;
+        var q = (u * u) / (A * A) + (v * v) / (B * B);
+        if (q >= 1) continue;
+        // Pointed tips: narrow the width toward the ends.
+        var taper = 1 - Math.pow(Math.abs(u) / A, 2.2) * 0.35;
+        if ((v * v) / (B * B * taper * taper) + (u * u) / (A * A) >= 1) continue;
+        var z = Math.sqrt(1 - q);
+        var nu = u / (A * A), nv = v / (B * B), nz = z / B;
+        var nl = Math.hypot(nu, nv, nz);
+        // Back to screen space for the light.
+        var nx = (nu * ca - nv * sa) / nl, ny = (nu * sa + nv * ca) / nl;
+        var lum = Math.max(0, nx * lx + ny * ly + (nz / nl) * lz);
+        var ch = RAMP[1 + Math.floor((0.1 + 0.9 * lum) * (RAMP.length - 2))];
+        // Laces: a seam along the long axis with cross stitches.
+        var au = Math.abs(u), av = Math.abs(v);
+        if (au < A * 0.42 && av < B * 0.11) ch = '=';
+        else if (au < A * 0.42 && av < B * 0.32 && (Math.abs(((u / (A * 0.14)) % 1 + 1) % 1 - 0.5) > 0.38)) ch = '|';
+        // White stripes near each tip.
+        else if (au > A * 0.62 && au < A * 0.7) ch = ':';
+        g.fillText(ch, b.x + px, b.y + py);
+      }
     }
-    g.closePath(); g.fillStyle = '#111'; g.fill();
-    for (var j = 0; j < 5; j++) {
-      var u = -Math.PI / 2 + j * Math.PI * 2 / 5;
-      g.beginPath();
-      g.moveTo(Math.cos(u) * r * 0.36, Math.sin(u) * r * 0.36);
-      g.lineTo(Math.cos(u) * r * 0.72, Math.sin(u) * r * 0.72);
-      g.stroke();
-      g.beginPath();
-      g.arc(Math.cos(u) * r * 1.02, Math.sin(u) * r * 1.02, r * 0.3, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.restore();
   }
 
   function step(now) {
     var dt = Math.min(0.033, (now - prev) / 1000); prev = now;
     g.clearRect(0, 0, W, H);
+    fontSize();
     for (var i = balls.length - 1; i >= 0; i--) {
       var b = balls[i];
       // Two half-steps keep fast balls from tunnelling through thin parts.
@@ -99,8 +118,8 @@
         b.cool -= h;
         collide(b);
       }
-      b.a += b.vx * dt / b.r;
-      if (b.y - b.r > H + 20 || b.x < -100 || b.x > W + 100) { balls.splice(i, 1); continue; }
+      b.a += b.w * dt;
+      if (b.y - b.A > H + 20 || b.x < -100 || b.x > W + 100) { balls.splice(i, 1); continue; }
       drawBall(b);
     }
     if (balls.length) raf = requestAnimationFrame(step);
