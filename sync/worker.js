@@ -56,8 +56,33 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
     const reply = (body, status) => new Response(body, { status, headers: { ...h, 'Content-Type': 'application/json' } });
 
-    const name = new URL(req.url).pathname.replace(/^\/+/, '');
-    if (!STORES.includes(name) && name !== 'contacts' && name !== 'ask') return reply('{}', 404);
+    const url = new URL(req.url), name = url.pathname.replace(/^\/+/, '');
+
+    // A visit to the public site (sent by pulse.js as the page closes). No
+    // password: anyone's browser can send one. Kept: time, rough place (from
+    // Cloudflare), device kind, new or returning, sections seen, seconds,
+    // and the referring site. No IP address, nothing that names a person.
+    if (name === 'hit') {
+      if (req.method !== 'POST') return reply('{}', 405);
+      const raw = await req.text();
+      if (raw.length > 2000) return reply('{}', 413);
+      let b = {}; try { b = JSON.parse(raw); } catch (e) {}
+      const cf = req.cf || {}, clip = (v, n) => String(v || '').slice(0, n);
+      const hit = {
+        t: Date.now(),
+        c: clip(cf.city, 60), r: clip(cf.region, 60), k: clip(cf.country, 2),
+        d: b.d === 'm' ? 'm' : 'd', n: b.n ? 1 : 0,
+        s: Array.isArray(b.s) ? b.s.filter(x => ['top', 'about', 'contact', 'notebook', 'touch'].includes(x)).slice(0, 5) : [],
+        sec: Math.max(0, Math.min(36000, Math.round(+b.sec || 0))),
+        ref: clip(b.ref, 80).replace(/[^a-z0-9.\-]/gi, ''),
+      };
+      const key = 'hits:' + new Date().toISOString().slice(0, 10);
+      let list = []; try { list = JSON.parse(await env.NOTES.get(key)) || []; } catch (e) {}
+      if (list.length < 3000) { list.push(hit); await env.NOTES.put(key, JSON.stringify(list), { expirationTtl: 60 * 60 * 24 * 120 }); }
+      return reply('{}', 200);
+    }
+
+    if (!STORES.includes(name) && name !== 'contacts' && name !== 'ask' && name !== 'pulse') return reply('{}', 404);
 
     const tok = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
     if (!/^[0-9a-f]{64}$/.test(tok)) return reply('{}', 401);
@@ -72,6 +97,16 @@ export default {
       let j = null; try { j = await r.json(); } catch (e) {}
       if (!j || !Array.isArray(j.rows)) return reply('{}', 502);
       return reply(JSON.stringify({ rows: j.rows }), 200);
+    }
+    // Sam's private view of the visits: the last N days (default 30, max 120).
+    if (name === 'pulse') {
+      if (req.method !== 'GET') return reply('{}', 405);
+      const days = Math.max(1, Math.min(120, +url.searchParams.get('days') || 30)), keys = [];
+      for (let i = 0; i < days; i++) keys.push('hits:' + new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
+      const lists = await Promise.all(keys.map(k => env.NOTES.get(k)));
+      const hits = [];
+      lists.forEach(v => { if (v) { try { hits.push(...JSON.parse(v)); } catch (e) {} } });
+      return reply(JSON.stringify({ hits }), 200);
     }
     if (name === 'ask') {
       if (req.method !== 'POST') return reply('{}', 405);
