@@ -40,3 +40,45 @@ a:hover { color: var(--muted); }
 }
 
 .balls { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+
+/* ---------- private workspaces ---------- */
+.city { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; border-bottom: 1px solid transparent; transition: border-color .2s, color .2s; }
+.city:hover, .city:focus-visible { border-color: var(--muted); outline: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.ws { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.86); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.ws[hidden], .ws [hidden] { display: none !important; }
+.ws-card { width: min(380px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.ws-kicker { margin: 0 0 8px; font-style: italic; color: var(--muted); font-size: 18px; }
+.ws label { font-size: 15px; color: var(--muted); }
+.ws input { font: 16px "JetBrains Mono", ui-monospace, monospace; color: var(--fg); background: transparent; border: 0; border-bottom: 1px solid #444; padding: 10px 0; outline: none; }
+.ws input:focus { border-color: var(--fg); }
+.ws-err { min-height: 1.2em; margin: 0; color: #e7a6a1; font-size: 15px; }
+.ws-row { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; }
+.ws-btn, .ws-ghost { font: inherit; font-size: 18px; min-height: 44px; padding: 0 18px; cursor: pointer; border-radius: 2px; }
+.ws-btn { background: var(--fg); color: #000; border: 1px solid var(--fg); }
+.ws-btn:disabled { opacity: .5; cursor: progress; }
+.ws-ghost { background: none; color: var(--muted); border: 1px solid #333; }
+.ws-ghost:hover { color: var(--fg); border-color: var(--muted); }
+
+/* the notebook page */
+.ws-book { width: min(760px, 100%); max-height: calc(100svh - 40px); overflow: auto; background: #f4f1e8; color: #23211c; border-radius: 3px; box-shadow: 0 30px 80px rgba(0,0,0,.6); padding: 28px clamp(18px, 5vw, 56px) 40px clamp(48px, 9vw, 96px); position: relative;
+  background-image: linear-gradient(90deg, transparent calc(clamp(48px, 9vw, 96px) - 14px), #e3a3a3 calc(clamp(48px, 9vw, 96px) - 14px), #e3a3a3 calc(clamp(48px, 9vw, 96px) - 13px), transparent 0), repeating-linear-gradient(#f4f1e8 0 39px, #c9d6e3 39px 40px);
+  background-attachment: local; }
+.ws-head { display: flex; justify-content: space-between; align-items: center; height: 80px; }
+.ws-head h2 { margin: 0; font-size: 34px; font-weight: 400; font-style: italic; }
+.ws-book .ws-ghost { color: #6b675d; border-color: #cfcabb; }
+.ws-book .ws-ghost:hover { color: #23211c; border-color: #6b675d; }
+.ws-add { display: flex; gap: 10px; height: 40px; align-items: center; margin-bottom: 0; }
+.ws-add input { flex: 1; min-width: 0; color: #23211c; border-bottom-color: transparent; font-family: "Cormorant Garamond", serif; font-size: 22px; padding: 4px 0; }
+.ws-add input::placeholder { color: #9a958a; font-style: italic; }
+.ws-add .ws-btn { background: #23211c; color: #f4f1e8; border-color: #23211c; min-height: 34px; font-size: 16px; }
+.ws-list { list-style: none; margin: 0; padding: 0; }
+.ws-list li { display: flex; align-items: center; gap: 12px; min-height: 40px; font-size: 22px; line-height: 40px; }
+.ws-list .txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ws-list input[type=checkbox] { width: 20px; height: 20px; accent-color: #23211c; flex: none; cursor: pointer; }
+.ws-list li.done .txt { text-decoration: line-through; text-decoration-color: #23211c; color: #6b675d; }
+.ws-list li.cancelled .txt { text-decoration: line-through wavy #b5534c; color: #9a958a; font-style: italic; }
+.ws-list .act { font: 14px "JetBrains Mono", monospace; background: none; border: 0; color: #9a958a; cursor: pointer; min-width: 44px; min-height: 40px; }
+.ws-list .act:hover { color: #23211c; }
+.ws-empty { color: #9a958a; font-style: italic; font-size: 20px; line-height: 40px; }

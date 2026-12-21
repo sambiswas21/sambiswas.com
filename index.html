@@ -32,7 +32,7 @@
     <section id="about" class="block about">
       <h2>about</h2>
       <div class="body">
-        <p class="lead">21 · Mumbai / Los Angeles / New York</p>
+        <p class="lead">21 · <button class="city" data-ws="mumbai">Mumbai</button> / <button class="city" data-ws="la">Los Angeles</button> / <button class="city" data-ws="ny">New York</button></p>
         <p>CS + Business @ USC</p>
         <p>Angel investor @ startups worth $300M+</p>
       </div>
@@ -49,9 +49,37 @@
     <p class="fine">© 2026 sam biswas</p>
   </footer>
 
+  <div class="ws" id="ws" hidden>
+    <div class="ws-lock" id="wsLock">
+      <form class="ws-card" id="wsForm" autocomplete="off">
+        <p class="ws-kicker" id="wsKicker">private</p>
+        <label for="wsPass">password</label>
+        <input id="wsPass" type="password" autocomplete="current-password" required>
+        <p class="ws-err" id="wsErr" role="alert"></p>
+        <div class="ws-row">
+          <button type="button" class="ws-ghost" data-close>close</button>
+          <button type="submit" class="ws-btn" id="wsGo">open</button>
+        </div>
+      </form>
+    </div>
+    <div class="ws-book" id="wsBook" hidden>
+      <header class="ws-head">
+        <h2 id="wsTitle">workspace</h2>
+        <button type="button" class="ws-ghost" data-close>close</button>
+      </header>
+      <form class="ws-add" id="wsAdd" autocomplete="off">
+        <label for="wsNew" class="sr">new item</label>
+        <input id="wsNew" placeholder="write something to do…" maxlength="300">
+        <button type="submit" class="ws-btn">add</button>
+      </form>
+      <ul class="ws-list" id="wsList"></ul>
+    </div>
+  </div>
+
   <script src="waves.js"></script>
   <script src="sculpture.js"></script>
   <script src="ripple.js"></script>
   <script src="ball.js"></script>
+  <script src="workspace.js"></script>
 </body>
 </html>
