@@ -24,6 +24,7 @@
   function rand(a, b) { return a + Math.random() * (b - a); }
 
   function spawn() {
+    if (balls.length >= MAX) return; // cap reached: ignore the tap, never remove a ball early
     var pre = document.getElementById('sculpture');
     var r = pre ? pre.getBoundingClientRect() : null;
     var x;
@@ -34,7 +35,6 @@
     var rad = len * 0.62;                            // collision radius
     balls.push({ x: x, y: -len - rand(0, 40), vx: rand(-60, 60), vy: rand(0, 120), r: rad, A: len, B: len * 0.58,
                  a: rand(0, 6.28), w: rand(-4, 4), e: rand(0.55, 0.8), cool: 0 });
-    if (balls.length > MAX) balls.shift();
     if (!raf) { prev = performance.now(); raf = requestAnimationFrame(step); }
   }
 
@@ -105,6 +105,24 @@
     }
   }
 
+  // Footballs knock into each other instead of passing through.
+  function collidePairs() {
+    for (var i = 0; i < balls.length; i++) {
+      for (var j = i + 1; j < balls.length; j++) {
+        var a = balls[i], b = balls[j];
+        var dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), min = a.r + b.r;
+        if (d >= min || d < 1e-3) continue;
+        var nx = dx / d, ny = dy / d, push = (min - d) / 2;
+        a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
+        var rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+        if (rv > 0) continue;
+        var jimp = -(1 + 0.7) * rv / 2;
+        a.vx -= jimp * nx; a.vy -= jimp * ny; b.vx += jimp * nx; b.vy += jimp * ny;
+        a.w += rand(-3, 3); b.w += rand(-3, 3);
+      }
+    }
+  }
+
   function step(now) {
     var dt = Math.min(0.033, (now - prev) / 1000); prev = now;
     g.clearRect(0, 0, W, H);
@@ -120,7 +138,14 @@
         collide(b);
       }
       b.a += b.w * dt;
-      if (b.y - b.A > H + 20 || b.x < -100 || b.x > W + 100) { balls.splice(i, 1); continue; }
+    }
+    collidePairs();
+    for (var i = balls.length - 1; i >= 0; i--) {
+      var b = balls[i];
+      // Side edges act as soft walls so balls always fall out the bottom.
+      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.6; }
+      if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.6; }
+      if (b.y - b.A > H + 20) { balls.splice(i, 1); continue; }
       drawBall(b);
     }
     if (balls.length) raf = requestAnimationFrame(step);
@@ -138,7 +163,9 @@
   };
 
   document.addEventListener('pointerdown', function (e) {
-    if (e.target.closest && e.target.closest('a, button')) return; // links keep working normally
+    if (!e.target.closest) return;
+    if (e.target.closest('a, button')) return;   // links keep working normally
+    if (!e.target.closest('.hero')) return;      // only the top screen drops footballs
     spawn();
   });
 })();
