@@ -65,7 +65,18 @@ a:hover { color: var(--muted); }
 .ws-book { width: min(760px, 100%); height: min(86svh, 760px); display: flex; flex-direction: column; background: #000; color: var(--fg); padding: 8px clamp(8px, 3vw, 24px) 0; }
 .ws-title { margin: 0 0 6px; font-size: 30px; font-weight: 300; font-style: italic; letter-spacing: .02em; }
 .ws-sheet { flex: 1; min-height: 0; overflow: auto; background-image: repeating-linear-gradient(transparent 0 43px, rgba(255,255,255,.16) 43px 44px); background-attachment: local; }
-.ws-back { align-self: flex-start; min-height: 44px; padding: 0; margin: 6px 0 4px; background: none; border: 0; color: rgba(236,235,232,.38); font: 300 18px "Cormorant Garamond", serif; letter-spacing: .04em; cursor: pointer; }
+.ws-foot { display: flex; justify-content: space-between; align-items: center; margin: 6px 0 4px; }
+.ws-pager { display: flex; align-items: center; gap: 4px; }
+.ws-nav { width: 44px; height: 44px; background: none; border: 0; color: rgba(236,235,232,.55); font: 300 22px "JetBrains Mono", monospace; cursor: pointer; }
+.ws-nav:hover, .ws-nav:focus-visible { color: var(--fg); outline: none; }
+.ws-nav:disabled { color: rgba(236,235,232,.15); cursor: default; }
+.ws-count { min-width: 44px; text-align: center; font-size: 15px; color: rgba(236,235,232,.38); font-variant-numeric: tabular-nums; }
+.ws-date { height: 40px; display: flex; align-items: center; margin-bottom: 4px; }
+.ws-date input { width: 9ch; height: 36px; background: none; border: 0; border-bottom: 1px solid rgba(255,255,255,.2); outline: none; color: var(--fg); font: 300 16px "JetBrains Mono", monospace; letter-spacing: .06em; padding: 0; }
+.ws-date input::placeholder { color: rgba(236,235,232,.28); }
+.ws-date input:focus { border-color: var(--fg); }
+.ws-date-text { background: none; border: 0; padding: 0; min-height: 36px; color: var(--muted); font: 300 16px "JetBrains Mono", monospace; letter-spacing: .06em; cursor: text; }
+.ws-back { min-height: 44px; padding: 0; background: none; border: 0; color: rgba(236,235,232,.38); font: 300 18px "Cormorant Garamond", serif; letter-spacing: .04em; cursor: pointer; }
 .ws-back:hover, .ws-back:focus-visible { color: var(--fg); outline: none; }
 .ws-list { list-style: none; margin: 0; padding: 0; }
 .ws-list li, .ws-add { display: flex; align-items: center; gap: 14px; height: 44px; font-size: 22px; }
