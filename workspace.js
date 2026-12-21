@@ -14,7 +14,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var ws = $('ws'), lock = $('wsLock'), book = $('wsBook'), form = $('wsForm'), pass = $('wsPass'),
-      err = $('wsErr'), go = $('wsGo'), kicker = $('wsKicker'), title = $('wsTitle'),
+      title = $('wsTitle'), busy = false,
       add = $('wsAdd'), input = $('wsNew'), list = $('wsList');
   var enc = new TextEncoder(), dec = new TextDecoder();
   var key = null, current = null, items = [], opener = null;
@@ -81,7 +81,7 @@
   function show(name, btn) {
     opener = btn; current = name;
     ws.hidden = false; document.body.style.overflow = 'hidden';
-    kicker.textContent = NAMES[name]; err.textContent = ''; pass.value = '';
+    pass.value = '';
     book.hidden = true; lock.hidden = false; pass.focus();
   }
   function hide() {
@@ -100,14 +100,16 @@
   ws.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
   ws.addEventListener('pointerdown', function (e) { if (e.target === ws || e.target === lock) hide(); });
 
+  // Enter submits. Nothing is ever shown on the lock screen except the field:
+  // an empty or wrong password just clears quietly.
   form.addEventListener('submit', async function (e) {
     e.preventDefault();
-    if (!window.crypto || !crypto.subtle) { err.textContent = 'this needs the secure (https) version of the site.'; return; }
-    go.disabled = true; err.textContent = 'checking…';
+    if (busy || !pass.value || !window.crypto || !crypto.subtle) return;
+    busy = true;
     var k = await derive(pass.value);
-    go.disabled = false; pass.value = '';
-    if (!k) { err.textContent = 'wrong password.'; pass.focus(); return; }
-    key = k; err.textContent = '';
+    busy = false; pass.value = '';
+    if (!k) { pass.focus(); return; }
+    key = k;
     openBook(current);
   });
 
