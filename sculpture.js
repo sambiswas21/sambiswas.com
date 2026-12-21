@@ -9,30 +9,40 @@
   var RAMP = " .,-~:;=!*#%@";
   var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  // Precompute surface points and normals of the knot tube once.
-  var pts = [];
+  // Surface points and normals of the knot tube. Built once; rebuilt each
+  // frame only while the knot is unravelling (see "sam" below), where m
+  // blends the trefoil into a straight rod (0 = knot, 1 = straight).
   var U = 1500, V = 56, R = 0.45;
-  function curve(u) {
+  var pts = new Float32Array(U * V * 6);
+  function curve(u, m) {
     var r = 2 + Math.cos(3 * u);
-    return [r * Math.cos(2 * u), r * Math.sin(2 * u), 1.1 * Math.sin(3 * u)];
+    var kx = r * Math.cos(2 * u), ky = r * Math.sin(2 * u), kz = 1.1 * Math.sin(3 * u);
+    if (!m) return [kx, ky, kz];
+    var lx = (u / Math.PI - 1) * 4.4;     // the same tube laid out flat, left to right
+    return [kx + (lx - kx) * m, ky * (1 - m), kz * (1 - m)];
   }
-  for (var i = 0; i < U; i++) {
-    var u = i / U * Math.PI * 2;
-    var c = curve(u), n = curve(u + 0.001);
-    var t = [n[0] - c[0], n[1] - c[1], n[2] - c[2]];
-    var tl = Math.hypot(t[0], t[1], t[2]); t = [t[0] / tl, t[1] / tl, t[2] / tl];
-    // Frame: N points away from the knot's centre axis, B completes it.
-    var a = [c[0], c[1], 0];
-    var d = a[0] * t[0] + a[1] * t[1] + a[2] * t[2];
-    var N = [a[0] - d * t[0], a[1] - d * t[1], a[2] - d * t[2]];
-    var nl = Math.hypot(N[0], N[1], N[2]) || 1; N = [N[0] / nl, N[1] / nl, N[2] / nl];
-    var B = [t[1] * N[2] - t[2] * N[1], t[2] * N[0] - t[0] * N[2], t[0] * N[1] - t[1] * N[0]];
-    for (var j = 0; j < V; j++) {
-      var v = j / V * Math.PI * 2, cv = Math.cos(v), sv = Math.sin(v);
-      var nx = cv * N[0] + sv * B[0], ny = cv * N[1] + sv * B[1], nz = cv * N[2] + sv * B[2];
-      pts.push(c[0] + R * nx, c[1] + R * ny, c[2] + R * nz, nx, ny, nz);
+  function build(m) {
+    var k = 0, rad = R * (1 - 0.35 * m);
+    for (var i = 0; i < U; i++) {
+      var u = i / U * Math.PI * 2;
+      var c = curve(u, m), n = curve(u + 0.001, m);
+      var t = [n[0] - c[0], n[1] - c[1], n[2] - c[2]];
+      var tl = Math.hypot(t[0], t[1], t[2]) || 1; t = [t[0] / tl, t[1] / tl, t[2] / tl];
+      // Frame: N points away from the knot's centre axis (towards +z once straight), B completes it.
+      var a = [c[0] * (1 - m), c[1] * (1 - m), 3 * m];
+      var d = a[0] * t[0] + a[1] * t[1] + a[2] * t[2];
+      var N = [a[0] - d * t[0], a[1] - d * t[1], a[2] - d * t[2]];
+      var nl = Math.hypot(N[0], N[1], N[2]) || 1; N = [N[0] / nl, N[1] / nl, N[2] / nl];
+      var B = [t[1] * N[2] - t[2] * N[1], t[2] * N[0] - t[0] * N[2], t[0] * N[1] - t[1] * N[0]];
+      for (var j = 0; j < V; j++) {
+        var v = j / V * Math.PI * 2, cv = Math.cos(v), sv = Math.sin(v);
+        var nx = cv * N[0] + sv * B[0], ny = cv * N[1] + sv * B[1], nz = cv * N[2] + sv * B[2];
+        pts[k++] = c[0] + rad * nx; pts[k++] = c[1] + rad * ny; pts[k++] = c[2] + rad * nz;
+        pts[k++] = nx; pts[k++] = ny; pts[k++] = nz;
+      }
     }
   }
+  build(0);
 
   var L = [-0.45, 0.65, -0.62], ll = Math.hypot(L[0], L[1], L[2]);
   L = [L[0] / ll, L[1] / ll, L[2] / ll];
@@ -115,8 +125,35 @@
     if (t - last < 33) return; // ~30 fps is plenty for text
     last = t;
     A += 0.0066; Bang += 0.0121;
+    if (unravel) {
+      var k = (t - unravel.t0) / 1000, m;
+      if (k < 1.6) m = ease(k / 1.6); else if (k < 3) m = 1; else if (k < 4.8) m = 1 - ease((k - 3) / 1.8); else { unravel = null; m = 0; }
+      build(m);
+      // turn to face the viewer while straight, so the rod lies flat across the page
+      var tA = unravel ? unravel.A : A, tB = unravel ? unravel.B : Bang;
+      frame(A + (tA - A) * m, Bang + (tB - Bang) * m);
+      return;
+    }
     frame(A, Bang);
   }
+  // Type "sam" anywhere on the page (not in a text field) and the knot
+  // unties itself into a straight line, holds, then ties itself back up.
+  var unravel = null, typed = '';
+  function ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+  function nearest(a, to) { return to + Math.round((a - to) / (2 * Math.PI)) * 2 * Math.PI; }
+  document.addEventListener('keydown', function (e) {
+    var el = e.target, tag = el && el.tagName;
+    if (e.metaKey || e.ctrlKey || e.altKey || tag === 'INPUT' || tag === 'TEXTAREA' || (el && el.isContentEditable)) return;
+    var ws = document.getElementById('ws'); if (ws && !ws.hidden) return;
+    if (e.key.length !== 1) return;
+    typed = (typed + e.key.toLowerCase()).slice(-3);
+    if (typed === 'sam' && !unravel) {
+      typed = '';
+      // the flat-on view nearest to where the knot is now, so it doesn't whip round
+      unravel = { t0: performance.now(), A: nearest(A, 0), B: nearest(Bang, 0) };
+      if (still && still.matches) { build(1); frame(unravel.A, unravel.B); var u0 = unravel; setTimeout(function () { if (unravel === u0) { unravel = null; build(0); frame(A, Bang); } }, 3000); }
+    }
+  });
   function start() { cancelAnimationFrame(raf); if (still && still.matches) frame(A, Bang); else raf = requestAnimationFrame(tick); }
   if (still && still.addEventListener) still.addEventListener('change', start);
   start();
