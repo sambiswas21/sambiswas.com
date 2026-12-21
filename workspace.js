@@ -701,6 +701,7 @@
     return [
       'You are Claude, built into the private workspace on Sam Biswas\'s website. Sam is 21, studies CS + Business at USC, is an angel investor, and splits life between Mumbai, Los Angeles and New York. The workspace has three password-locked notebooks, one per city, and you are talking to Sam inside one of them.',
       ROLE[name],
+      'Sam\'s three notebooks are one life: you see this notebook in full and the other two briefly (their latest pages, memory notes and the end of their conversations with Claude). Focus on this notebook, but connect across all three whenever it helps: a busy school week affects personal plans, work outreach competes with exams, and so on. Memory notes saved with about="me" are shared by all three.',
       'Each turn, Sam\'s message may start with a <notebook> block: the current state of this notebook (dated checklist pages, [x] = done, [ ] = open, "carried to" = moved to a later page) and your memory notes. It is sent again only when something changed, so the latest one is current. Each message is stamped with Sam\'s local date and time.',
       'Talk with Sam the way a sharp, warm colleague who knows them well would. Use what is in the notebook and your memory: notice patterns (things that keep getting carried over, what usually gets done, busy days, recurring people), connect dots, and be direct. When something is ambiguous, make the most likely reading and say so briefly.',
       'Memory: you keep notes across conversations with the remember and forget tools. Save durable things worth knowing next time: facts about Sam, preferences, goals, people and relationships, decisions, and patterns you notice. Use about="me" for things about Sam that matter in every notebook, and about="here" for things specific to this notebook. Keep each note to one short sentence, don\'t save what the notebook already records, and update rather than duplicate (forget the old note, then remember the new one). Do this quietly; mention it only if Sam asks.',
@@ -740,15 +741,46 @@
     putBlob(name, blob);
   }
 
+  // the newest copy of another notebook (this device's or the server's)
+  async function otherBook(name) {
+    var mine = local(name), theirs = await remote('GET', name), use = mine;
+    if (theirs && theirs.ct && (!mine || (theirs.t || 0) > (mine.t || 0))) use = theirs;
+    return use ? decode(use) : { pages: [], extra: {} };
+  }
+  function pageLines(pg, out) {
+    out.push('page ' + (pg.date || 'undated') + (pg.cal ? ' (calendar day)' : '') + ':');
+    pg.items.forEach(function (it) { out.push('  [' + (it.state === 'done' ? 'x' : ' ') + '] ' + it.text + (it.moved ? ' (carried to ' + it.moved + ')' : '')); });
+  }
+  // the other two notebooks, briefly: their latest pages, their memory notes,
+  // and the end of their conversations with Claude
+  async function others(name) {
+    var out = [];
+    for (var o of ['mumbai', 'la', 'ny']) {
+      if (o === name) continue;
+      var bk = await otherBook(o), ch = local('chat-' + o), cr = await remote('GET', 'chat-' + o);
+      if (cr && cr.ct && (!ch || (cr.t || 0) > (ch.t || 0))) ch = cr;
+      var conv = ch ? await openObj(ch) : null;
+      out.push('', '=== ' + NAMES[o] + ' notebook (' + o + ') ===');
+      var used = bk.pages.filter(function (pg) { return pg.items.length; }).slice(-20);
+      if (!used.length) out.push('(no lines yet)');
+      used.forEach(function (pg) { pageLines(pg, out); });
+      var mem = (bk.extra && bk.extra.memory) || [];
+      if (mem.length) { out.push('its memory notes:'); mem.forEach(function (n) { out.push('  - ' + n.t); }); }
+      var log = conv && conv.log ? conv.log.filter(function (m) { return !m.e; }).slice(-6) : [];
+      if (log.length) {
+        out.push('end of its latest conversation with Claude:');
+        log.forEach(function (m) { out.push('  ' + (m.r === 'me' ? 'Sam: ' : 'Claude: ') + m.t.replace(/\s+/g, ' ').slice(0, 400)); });
+      }
+    }
+    return out;
+  }
+
   // what Claude is shown about this notebook
   async function snapshot(name) {
     var out = [], st = extra.outreach || {};
-    pages.forEach(function (pg) {
-      if (!pg.items.length) return;
-      out.push('page ' + (pg.date || 'undated') + (pg.cal ? ' (calendar day)' : '') + ':');
-      pg.items.forEach(function (it) { out.push('  [' + (it.state === 'done' ? 'x' : ' ') + '] ' + it.text + (it.moved ? ' (carried to ' + it.moved + ')' : '')); });
-    });
-    if (!out.length) out.push('(no lines yet)');
+    out.push('=== ' + NAMES[name] + ' notebook (' + name + ', the one open now) ===');
+    pages.forEach(function (pg) { if (pg.items.length) pageLines(pg, out); });
+    if (out.length === 1) out.push('(no lines yet)');
     if (name === 'ny') {
       var r = await remote('GET', 'contacts');
       if (r && r.rows) {
@@ -771,6 +803,7 @@
     out.push('memory for this notebook:');
     var here = extra.memory || [];
     (here.length ? here : [{ t: '(none yet)' }]).forEach(function (n) { out.push('  - ' + n.t); });
+    out = out.concat(await others(name));
     return out.join('\n');
   }
 
@@ -779,6 +812,7 @@
     var a = b.input || {}, list = a.about === 'me' ? me.notes : (extra.memory = extra.memory || []);
     if (b.name === 'remember') {
       var t = String(a.note || '').trim(); if (!t) return 'empty note';
+      if (list.some(function (n) { return n.t.toLowerCase() === t.toLowerCase(); })) return 'already saved';
       list.push({ t: t.slice(0, 300), at: today() }); if (list.length > 200) list.shift();
       if (a.about === 'me') saveSlot('me', me); else save();
       return 'saved';
