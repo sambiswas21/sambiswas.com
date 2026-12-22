@@ -1140,6 +1140,66 @@
   }
   window.addEventListener('resize', placeRails);
 
+  // ----- news (work notebook) -----
+  // The left column of New York: a one-line brief Claude writes each morning,
+  // then the latest New York Times headlines (top stories / business /
+  // technology). Each opens the article on nytimes.com in a new tab; hovering
+  // shows the paper's own one-line summary. Fetched through the sync server.
+  var newsEl = $('wsNews'), newsSec = 'top', newsTimer = 0, newsGot = {};
+  var NEWS_TABS = [['top', 'top stories'], ['business', 'business'], ['technology', 'technology']];
+  function drawNews() {
+    if (current !== 'ny') { newsEl.hidden = true; return; }
+    var d = newsGot[newsSec];
+    newsEl.textContent = '';
+    var head = mk('div', 'nw-head');
+    var now = new Date();
+    head.appendChild(mk('span', null, "today's news · " + ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][now.getDay()] + ' ' + dstr(now).slice(0, 5)));
+    head.appendChild(mk('span', null, 'nyt'));
+    newsEl.appendChild(head);
+    var b = newsGot.brief;
+    if (b) newsEl.appendChild(mk('p', 'nw-brief', b));
+    var list = mk('div', 'nw-list');
+    if (!d) list.appendChild(mk('div', 'nw-none', 'loading…'));
+    else if (!d.length) list.appendChild(mk('div', 'nw-none', 'no headlines right now'));
+    else d.forEach(function (it) {
+      var a = mk('a', 'nw-it'); a.href = it.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      if (it.sum) a.title = it.sum;
+      var sec = mk('span', 'nw-sec', it.sec || 'news');
+      if (it.at) {
+        var mins = Math.max(0, Math.round((Date.now() - it.at) / 60e3));
+        sec.appendChild(mk('span', null, mins < 60 ? (mins < 2 ? 'just now' : mins + 'm') : ago(it.at)));
+      }
+      a.appendChild(sec); a.appendChild(mk('span', 'nw-t', it.title));
+      list.appendChild(a);
+    });
+    newsEl.appendChild(list);
+    var tabs = mk('div', 'nw-tabs');
+    NEWS_TABS.forEach(function (t) {
+      var x = mk('button', 'nw-tab' + (newsSec === t[0] ? ' on' : ''), t[1]); x.type = 'button';
+      x.addEventListener('click', function () { newsSec = t[0]; drawNews(); loadNews(); });
+      tabs.appendChild(x);
+    });
+    newsEl.appendChild(tabs);
+    // the column runs from the top ruled line to the bottom of the page
+    newsEl.style.top = sheet.offsetTop + 'px';
+    newsEl.style.height = sheet.clientHeight + 'px';
+    newsEl.hidden = false;
+  }
+  async function loadNews() {
+    var s = newsSec, r = await remote('GET', 'news?s=' + s);
+    if (current !== 'ny' || !key) return;
+    newsGot[s] = r && Array.isArray(r.items) ? r.items : (newsGot[s] || []);
+    if (r && r.brief) newsGot.brief = r.brief;
+    drawNews();
+  }
+  function newsOn(name) {
+    clearInterval(newsTimer); newsGot = {}; newsSec = 'top';
+    if (name !== 'ny' || !SYNC) { newsEl.hidden = true; newsEl.textContent = ''; return; }
+    drawNews(); loadNews();
+    newsTimer = setInterval(loadNews, 15 * 60e3);
+  }
+  window.addEventListener('resize', function () { if (!newsEl.hidden) { newsEl.style.top = sheet.offsetTop + 'px'; newsEl.style.height = sheet.clientHeight + 'px'; } });
+
   // ----- ask Claude -----
   // A conversation per notebook, talking to Claude through the sync server
   // (which holds the API key). Claude sees this notebook (its pages, plus the
@@ -1522,7 +1582,7 @@
     book.classList.remove('contacts'); book.classList.remove('cal'); cSwitch.textContent = name === 'ny' ? 'contacts' : 'calendar';
     var got = await load(name); pages = got.pages; extra = got.extra;
     page = pages.length - 1; noteLoad(name);
-    lock.hidden = true; book.hidden = false; showPage(); placeRails(); input.focus();
+    lock.hidden = true; book.hidden = false; showPage(); placeRails(); newsOn(name); input.focus();
     touch(); clearInterval(idleTimer); idleTimer = setInterval(checkIdle, 10000);
     syncIn(name);
   }
@@ -1543,6 +1603,7 @@
     tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); tplBtn.textContent = 'template';
     applyOn = false; rlEditing = false; rlData = null; rlBox.textContent = ''; book.classList.remove('apply'); applyBtn.textContent = 'apply'; rlEditBtn.textContent = 'edit list';
     spendOff(); spRows.textContent = ''; spRevEl.textContent = ''; spW.value = ''; spA.value = '';
+    newsOn(null);
     heldPw = null; touchBtn.hidden = true; busy = false; fromCal = false;
     askOn = false; asking = false; chat = null; me = null; chatName = null; chatEl.textContent = ''; book.classList.remove('ask'); askBtn.textContent = 'ask'; newChat.hidden = true; carryBtn.hidden = true;
     key = null; tok = null; items = []; pages = []; extra = {}; page = 0; current = null; list.textContent = ''; input.value = '';

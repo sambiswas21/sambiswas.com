@@ -105,6 +105,55 @@ async function sweepRoles(env, body) {
   return { roles: (Array.isArray(roles) ? roles : []).filter(x => x && typeof x.url === 'string' && /^https:\/\//.test(x.url)).slice(0, 80) };
 }
 
+// ----- news: the left column of the New York notebook -----
+// Headlines from The New York Times' public RSS feeds, kept for 15 minutes,
+// plus a one-line brief Claude writes in its own words from the top stories
+// (at most every 6 hours). Each headline links to the article on nytimes.com.
+const NEWS = { top: 'HomePage', business: 'Business', technology: 'Technology' };
+function unxml(s) {
+  return String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '')
+    .replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+}
+function xtag(x, t) { const m = new RegExp('<' + t + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + t + '>').exec(x); return m ? unxml(m[1]) : ''; }
+async function headlines(env, s) {
+  const key = 'news:' + s;
+  let had = null; try { had = JSON.parse(await env.NOTES.get(key) || 'null'); } catch (e) {}
+  if (had && Date.now() - had.t < 15 * 60e3) return had;
+  const r = await fetch(`https://rss.nytimes.com/services/xml/rss/nyt/${NEWS[s]}.xml`, { headers: { 'user-agent': 'Mozilla/5.0 (personal news reader)' } }).catch(() => null);
+  if (!r || !r.ok) return had;
+  const xml = await r.text();
+  const items = xml.split(/<item[\s>]/).slice(1).map(x => {
+    const url = xtag(x, 'link');
+    const sec = (/nytimes\.com\/(?:\d{4}\/\d{2}\/\d{2}\/)?(?:[a-z]{2}\/)?([a-z-]+)\//.exec(url) || [])[1] || '';
+    return { title: xtag(x, 'title').slice(0, 300), url, sum: xtag(x, 'description').slice(0, 400), at: Date.parse(xtag(x, 'pubDate')) || 0, sec: sec.replace(/-/g, ' ') };
+  }).filter(i => i.title && /^https:\/\/(www\.)?nytimes\.com\//.test(i.url)).slice(0, 14);
+  if (!items.length) return had;
+  const out = { t: Date.now(), items };
+  await env.NOTES.put(key, JSON.stringify(out));
+  return out;
+}
+async function brief(env, items) {
+  let had = null; try { had = JSON.parse(await env.NOTES.get('news:brief') || 'null'); } catch (e) {}
+  if ((had && Date.now() - had.t < 6 * 3600e3) || !env.ANTHROPIC_API_KEY || !items.length) return had;
+  const list = items.slice(0, 12).map(i => '- ' + i.title + (i.sum ? ': ' + i.sum : '')).join('\n');
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
+    body: JSON.stringify({
+      model: 'claude-opus-5-5', max_tokens: 1000, output_config: { effort: 'low' }, fallbacks: 'default',
+      system: 'You write a one-line morning news brief for a busy student. In your own words (never copy a headline), give the 3 most important things happening, separated by semicolons. At most 30 words. Plain text, no quotes, no lead-in.',
+      messages: [{ role: 'user', content: 'Today\'s top stories:\n' + list }],
+    }),
+  }).catch(() => null);
+  const d = r && r.ok ? await r.json().catch(() => null) : null;
+  const text = d && d.stop_reason !== 'refusal' ? (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim() : '';
+  if (!text) return had;
+  const out = { t: Date.now(), text: text.slice(0, 300) };
+  await env.NOTES.put('news:brief', JSON.stringify(out));
+  return out;
+}
+
 function cors(req) {
   const o = req.headers.get('Origin');
   return {
@@ -127,7 +176,7 @@ export default {
     const reply = (body, status) => new Response(body, { status, headers: { ...h, 'Content-Type': 'application/json' } });
 
     const name = new URL(req.url).pathname.replace(/^\/+/, '');
-    if (!STORES.includes(name) && !['contacts', 'ask', 'roles', 'roles-sweep'].includes(name)) return reply('{}', 404);
+    if (!STORES.includes(name) && !['contacts', 'ask', 'roles', 'roles-sweep', 'news'].includes(name)) return reply('{}', 404);
 
     // The daily collector on GitHub (see fromGitHub above), not the browser.
     if ((name === 'roles' || name === 'roles-sweep') && req.method === 'POST') {
@@ -151,6 +200,16 @@ export default {
       return reply((await env.NOTES.get('roles')) || '{"updated":0,"roles":[]}', 200);
     }
     if (name === 'roles-sweep') return reply('{}', 405);
+    if (name === 'news') {
+      if (req.method !== 'GET') return reply('{}', 405);
+      const s = new URL(req.url).searchParams.get('s') || 'top';
+      if (!NEWS[s]) return reply('{}', 400);
+      const got = await headlines(env, s);
+      if (!got) return reply('{"items":[]}', 502);
+      const top = s === 'top' ? got : await headlines(env, 'top');
+      const b = await brief(env, (top && top.items) || []);
+      return reply(JSON.stringify({ items: got.items, t: got.t, brief: b ? b.text : '' }), 200);
+    }
     if (name === 'contacts') {
       if (req.method !== 'GET' || !env.SHEET_URL || !env.SHEET_KEY) return reply('{}', 404);
       const r = await fetch(env.SHEET_URL + '?key=' + encodeURIComponent(env.SHEET_KEY), { redirect: 'follow' });
