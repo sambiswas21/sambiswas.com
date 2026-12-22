@@ -1617,7 +1617,7 @@
     // only a picture by then, and nothing in it can be used.
     function gone() { ws.inert = false; book.hidden = true; ws.hidden = true; }
     ws.inert = true;
-    if (!(inside && window.siteDoor && window.siteDoor.leave(was, gone))) { gone(); if (window.siteDoor) window.siteDoor.close(); }
+    if (!(inside && window.siteDoor && window.siteDoor.leave(was, gone))) { if (window.siteDoor) window.siteDoor.close(); gone(); }
     if (opener) opener.focus({ preventScroll: true });
   }
 

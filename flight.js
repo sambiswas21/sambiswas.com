@@ -9,7 +9,7 @@
   var S = window.siteSkylines, ws = document.getElementById('ws');
   if (!S || !ws) return;
 
-  var IN = 3.7, OUT = 2.7, FADE = 0.55;             // seconds: in, back out, and the skyline melting into the homepage
+  var IN = 3.7, OUT = 2.7;                          // seconds: in, and back out
   var D0 = 150, TZ = 236, FAR = 34, TOP = 260;      // the skyline's distance, the tower's, how close we climb, the tower's height
   var GLYPHS = '.,-~:;=!*#%@|/\\o', FG = '#ecebe8', MAXBOX = 240;
 
@@ -524,8 +524,8 @@
     if (run.back) {
       var s = run.from * (1 - run.t / ((W ? W.secs[1] : OUT) * run.from));
       if (s > 0) { run.s = s; draw(s); return; }
-      if (!run.landed) { run.landed = true; draw(0); cv.classList.add('out'); reveal(); run.end = run.t + FADE; }
-      if (run.t > run.end) finish();
+      draw(0); if (run.land) run.land(cv);             // door.js has the same skyline ready and melts it back into the knot
+      finish();
     } else {
       run.s = run.t / (W ? W.secs[0] : IN);
       if (run.s >= 1) finish(); else draw(run.s);
@@ -542,7 +542,7 @@
     cancelAnimationFrame(raf);
     reveal(); run = null;
     window.removeEventListener('keydown', onKey, true); window.removeEventListener('wheel', finish); window.removeEventListener('resize', onResize);
-    cv.classList.remove('out'); cv.remove(); floor.remove();
+    cv.remove(); floor.remove();
     cv.width = cv.height = 1;              // give the memory back
   }
   function onKey(e) {
@@ -555,13 +555,13 @@
   window.siteFlight = {
     // Build the shaders ahead of time, so unlocking has nothing to wait for.
     warm: function (name, sky, geo) { if (run) return; try { if (prepare(name, sky, geo)) { floor = floor || counter(); draw(0.3); } } catch (e) { broken = true; } ws.style.transform = ''; },
-    // o: name, sky, geo, back, done. False if it can't play here.
+    // o: name, sky, geo, back, done, land (back at the skyline, not skipped). False if it can't play here.
     start: function (o) {
       var from = run && !run.back ? run.s : 1;
       if (run) { if (o.back) run.done = null; finish(); }
       try { if (!prepare(o.name, o.sky, o.geo)) return false; } catch (e) { broken = true; return false; }
       floor = floor || counter();
-      run = { name: o.name, sky: o.sky, back: !!o.back, from: Math.max(0.02, from), s: 0, t: 0, n: 0, sum: 0, last: performance.now(), done: o.done };
+      run = { name: o.name, sky: o.sky, back: !!o.back, from: Math.max(0.02, from), s: 0, t: 0, n: 0, sum: 0, last: performance.now(), done: o.done, land: o.land };
       cv.style.opacity = ''; document.body.appendChild(cv); document.body.appendChild(floor);
       ws.style.transformOrigin = '0 0'; ws.style.willChange = 'transform';
       draw(run.back ? run.from : 0);

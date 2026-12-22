@@ -423,7 +423,6 @@ input.sp-edit.sp-a { font: 300 15px "JetBrains Mono", monospace; text-align: rig
 
 /* ----- the flight from the skyline into the notebook (flight.js, v=48) ----- */
 .flight { position: fixed; left: 0; top: 0; z-index: 30; touch-action: none; }
-.flight.out { opacity: 0; transition: opacity .5s ease; pointer-events: none; }
 .flight-floor { position: fixed; left: 0; top: 0; z-index: 31; width: 96px; padding: 8px 0 8px 14px; background: #000; color: #ecebe8; font: 300 12px "JetBrains Mono", ui-monospace, monospace; opacity: 0; pointer-events: none; }
 .flight-floor b { display: block; font-size: 32px; line-height: 1.2; font-weight: 300; }
 .door.over { z-index: 31; }

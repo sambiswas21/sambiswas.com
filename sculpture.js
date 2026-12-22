@@ -47,6 +47,7 @@
   var L = [-0.45, 0.65, -0.62], ll = Math.hypot(L[0], L[1], L[2]);
   L = [L[0] / ll, L[1] / ll, L[2] / ll];
   var zbuf = new Float32Array(COLS * ROWS), out = new Array(COLS * ROWS);
+  var who = new Int32Array(COLS * ROWS);     // which surface point each character shows (used by door.js)
   var occ = new Uint8Array(COLS * ROWS); // 1 where a character is drawn (used by ball.js)
 
   function frame(A, Bang) {
@@ -72,7 +73,7 @@
       if (px < 0 || px >= COLS || py < 0 || py >= ROWS) continue;
       var idx = py * COLS + px;
       if (ooz <= zbuf[idx]) continue;
-      zbuf[idx] = ooz;
+      zbuf[idx] = ooz; who[idx] = k;
       var lum = nx2 * L[0] + ny1 * L[1] + nz2 * L[2];
       var s = 1 + Math.floor((0.08 + 0.92 * Math.max(0, lum)) * (RAMP.length - 2));
       out[idx] = RAMP[s];
@@ -113,6 +114,30 @@
       if (l < 1e-3) { nx = x - (r.left + r.width / 2); ny = y - (r.top + r.height / 2); l = Math.hypot(nx, ny) || 1; }
       return { nx: nx / l, ny: ny / l, spin: spinSpeed };
     },
+    // For door.js, whose characters land on the knot while it turns: the
+    // characters that will show in a given number of seconds, as [column, row, surface point] ...
+    cells: function (ahead) {
+      var a = [], n = ahead * 30;
+      frame(A + 0.0066 * n, Bang + 0.0121 * n);
+      for (var i = 0; i < occ.length; i++) if (occ[i]) a.push([i % COLS, Math.floor(i / COLS), who[i]]);
+      frame(A, Bang);
+      return { cols: COLS, rows: ROWS, size: parseFloat(pre.style.fontSize), list: a };
+    },
+    // ... then, once a frame, view(now), and at(point, o) for each: o becomes
+    // its column and row (not rounded), its character, and whether it is in front.
+    view: function (now) {
+      var f = raf ? Math.max(0, Math.min(1, (now - last) / 33.4)) : 0, a = A + 0.0066 * f, b = Bang + 0.0121 * f;
+      eye = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
+    },
+    at: function (k, o) {
+      var y1 = pts[k + 1] * eye[0] - pts[k + 2] * eye[1], z1 = pts[k + 1] * eye[1] + pts[k + 2] * eye[0];
+      var ny = pts[k + 4] * eye[0] - pts[k + 5] * eye[1], n1 = pts[k + 4] * eye[1] + pts[k + 5] * eye[0];
+      var ooz = 1 / (-pts[k] * eye[3] + z1 * eye[2] + 9), K = COLS * 9 * 0.105 * ooz;
+      o[0] = COLS / 2 + K * (pts[k] * eye[2] + z1 * eye[3]); o[1] = ROWS / 2 - K * y1 * 0.5;
+      var lum = (pts[k + 3] * eye[2] + n1 * eye[3]) * L[0] + ny * L[1] + (-pts[k + 3] * eye[3] + n1 * eye[2]) * L[2];
+      o[2] = RAMP[1 + Math.floor((0.08 + 0.92 * Math.max(0, lum)) * (RAMP.length - 2))];
+      var q = Math.round(o[1]) * COLS + Math.round(o[0]); o[3] = q >= 0 && q < zbuf.length && ooz > zbuf[q] * 0.97;
+    },
     pause: function (on) { if (on) { cancelAnimationFrame(raf); raf = 0; } else if (!raf) start(); },
     wave: function (p, env) {
       wP = p; wEnv = env;
@@ -120,7 +145,7 @@
     }
   };
 
-  var A = 0.9, Bang = 0.2, last = 0, raf = 0, spinSpeed = 0.0121, wP = 0, wEnv = 0;
+  var A = 0.9, Bang = 0.2, last = 0, raf = 0, eye = null, spinSpeed = 0.0121, wP = 0, wEnv = 0;
   function tick(t) {
     raf = requestAnimationFrame(tick);
     if (t - last < 33) return; // ~30 fps is plenty for text
