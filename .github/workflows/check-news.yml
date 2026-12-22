@@ -1,0 +1,26 @@
+name: check-news
+on: { push: { branches: [check-news] } }
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: |
+          S=https://notes.4swvcfr6h8.workers.dev
+          for p in news roles nothing-here; do echo "live /$p: $(curl -s -o /dev/null -w '%{http_code}' $S/$p)"; done
+          cp sync/worker.js w.mjs
+          cat > c.mjs <<'X'
+          import w from './w.mjs';
+          const kv = new Map(), env = { NOTES: { get: async k => kv.get(k) ?? null, put: async (k, v) => { kv.set(k, v); } } };
+          for (const s of ['top', 'business', 'technology']) {
+            const r = await w.fetch(new Request('http://x/news?s=' + s, { headers: { Authorization: 'Bearer ' + 'a'.repeat(64) } }), env);
+            const d = await r.json();
+            console.log(s, r.status, d.items.length);
+            for (const i of d.items.slice(0, 5)) console.log(' ', JSON.stringify({ sec: i.sec, min: Math.round((Date.now() - i.at) / 6e4), title: i.title, sum: i.sum.slice(0, 60), url: i.url }));
+          }
+          X
+          node c.mjs
