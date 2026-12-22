@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=JetBrains+Mono:wght@300;500&display=swap">
-  <link rel="stylesheet" href="styles.css?v=44">
+  <link rel="stylesheet" href="styles.css?v=45">
 </head>
 <body>
   <section id="top" class="hero">
@@ -75,6 +75,7 @@
           <button type="button" class="ws-switch" id="wsTpl" hidden>template</button>
           <button type="button" class="ws-switch" id="wsNewChat" hidden>new chat</button>
           <button type="button" class="ws-switch" id="wsSwitch" hidden>contacts</button>
+          <button type="button" class="ws-switch" id="wsApply" hidden>apply</button>
           <button type="button" class="ws-switch" id="wsAsk" hidden>ask</button>
           <button type="button" class="ws-switch" id="wsSpend" aria-label="spending" hidden>$</button>
         </span>
@@ -91,6 +92,7 @@
       <div class="ws-sheet">
         <div class="ws-table" id="wsTable"></div>
         <div class="ws-cal" id="wsCal"></div>
+        <div class="ws-roles" id="wsRoles" tabindex="-1"></div>
         <div class="ws-tpl" id="wsTplBox">
           <input id="wsTplSub" aria-label="email subject" maxlength="200">
           <textarea id="wsTplBody" aria-label="email message"></textarea>
@@ -143,6 +145,7 @@
           <button type="button" class="ws-back ws-touch" id="wsCarry" hidden>carry over</button>
           <button type="button" class="ws-back ws-touch" id="wsTouch" hidden>use touch id</button>
         </span>
+        <span class="ws-rlfoot"><span class="rl-key">✦ big names first</span><button type="button" class="ws-back rl-edit" id="rlEdit">edit list</button></span>
         <span class="ws-spfoot"><span class="sp-tot" id="spTot"></span><button type="button" class="ws-back sp-rv" id="spRv">review</button></span>
         <div class="ws-pager">
           <button type="button" class="ws-nav" id="wsPrev" aria-label="previous entry">&lt;</button>
@@ -168,12 +171,12 @@
     </div>
   </div>
 
-  <script src="waves.js?v=44"></script>
-  <script src="sculpture.js?v=44"></script>
-  <script src="ripple.js?v=44"></script>
-  <script src="ball.js?v=44"></script>
-  <script src="workspace.js?v=44"></script>
-  <script src="knot2.js?v=44"></script>
-  <script src="touch.js?v=44"></script>
+  <script src="waves.js?v=45"></script>
+  <script src="sculpture.js?v=45"></script>
+  <script src="ripple.js?v=45"></script>
+  <script src="ball.js?v=45"></script>
+  <script src="workspace.js?v=45"></script>
+  <script src="knot2.js?v=45"></script>
+  <script src="touch.js?v=45"></script>
 </body>
 </html>

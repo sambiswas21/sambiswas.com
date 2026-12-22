@@ -35,6 +35,76 @@ const TOOLS = [
   },
 ];
 
+// ----- "apply": the daily internship list for the New York notebook -----
+// A GitHub Actions job in the site's repo (.github/workflows/roles.yml)
+// collects the list each morning and sends it here. It proves who it is with
+// GitHub's signed identity token (OIDC), so no extra secret is needed: only
+// that workflow, on the main branch of that repo, is let in.
+const REPO = 'sambiswas21/sambiswas.com';
+const AUDIENCE = 'sambiswas-notes';
+function b64url(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(s + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0)); }
+async function fromGitHub(req) {
+  const t = (req.headers.get('Authorization') || '').replace(/^Bearer /, '').split('.');
+  if (t.length !== 3) return false;
+  let head, claims;
+  try { head = JSON.parse(new TextDecoder().decode(b64url(t[0]))); claims = JSON.parse(new TextDecoder().decode(b64url(t[1]))); } catch (e) { return false; }
+  if (head.alg !== 'RS256') return false;
+  const keys = await fetch('https://token.actions.githubusercontent.com/.well-known/jwks', { cf: { cacheTtl: 3600 } }).then(r => r.json()).catch(() => null);
+  const jwk = keys && (keys.keys || []).find(k => k.kid === head.kid);
+  if (!jwk) return false;
+  const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64url(t[2]), new TextEncoder().encode(t[0] + '.' + t[1]));
+  const now = Date.now() / 1000;
+  return ok && claims.iss === 'https://token.actions.githubusercontent.com' && claims.aud === AUDIENCE &&
+    claims.repository === REPO && claims.ref === 'refs/heads/main' &&
+    String(claims.workflow_ref || '').startsWith(REPO + '/.github/workflows/roles.yml@') &&
+    claims.exp > now && (claims.nbf || 0) <= now + 60;
+}
+// Keeps when each role was first seen, so the site can mark what is new today.
+async function saveRoles(env, body) {
+  let o; try { o = JSON.parse(body); } catch (e) { return false; }
+  if (!o || !Array.isArray(o.roles)) return false;
+  let before = {}; try { before = JSON.parse(await env.NOTES.get('roles') || '{}'); } catch (e) {}
+  const first = {}; (before.roles || []).forEach(r => { first[r.id] = r.first; });
+  const now = Date.now(), clean = s => String(s || '').slice(0, 300);
+  const roles = o.roles.slice(0, 3000).filter(r => r && /^[0-9a-f]{16}$/.test(r.id) && /^https:\/\//.test(r.url)).map(r => ({
+    id: r.id, co: clean(r.co), title: clean(r.title), fam: clean(r.fam), url: clean(r.url).slice(0, 600), src: clean(r.src),
+    places: (Array.isArray(r.places) ? r.places : []).slice(0, 6).map(clean), posted: +r.posted || 0, first: first[r.id] || now,
+  }));
+  await env.NOTES.put('roles', JSON.stringify({ updated: now, roles }));
+  return roles.length;
+}
+// For big companies whose career sites the collector cannot read, Claude
+// searches the web. The collector then opens every link it returns and keeps
+// only those that lead to a live posting.
+const SWEEP_SYSTEM = 'You find open internship postings on company career sites. Report only postings you actually found in your search results, with the direct link to that one posting on the company\'s official careers site or its applicant tracking system (never a job board like LinkedIn, Indeed, Handshake or Glassdoor, and never a search page). If you are not sure a posting is real and open, leave it out. Answer with JSON only.';
+async function sweepRoles(env, body) {
+  let o; try { o = JSON.parse(body); } catch (e) { return null; }
+  const cos = (Array.isArray(o.companies) ? o.companies : []).slice(0, 12).map(c => String(c).slice(0, 60));
+  if (!cos.length || !env.ANTHROPIC_API_KEY) return null;
+  const ask = 'Find open Summer 2027 internships in the United States at: ' + cos.join(', ') + '.\n' +
+    'Only these kinds of roles: business analyst, systems analyst, business intelligence, operations analyst, process analyst; product manager, associate product manager, product owner, product analyst, product operations; project coordinator, project manager, program manager, scrum master, implementation manager; operations, strategy, management consulting, business operations; implementation consultant, solutions consultant, customer success, client services; marketing analyst, growth, market research, go-to-market; data analyst, reporting analyst, revenue operations, financial analyst.\n' +
+    'Undergraduate internships only (no MBA, master\'s or PhD roles). Search each company\'s careers site.\n' +
+    'Reply with a JSON array and nothing else: [{"company": "...", "title": "exact posting title", "location": "City, ST", "url": "direct posting link", "term": "Summer 2027", "posted": "YYYY-MM-DD or empty"}]. Use [] if you found none.';
+  let messages = [{ role: 'user', content: ask }], res = null;
+  for (let turn = 0; turn < 4; turn++) {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
+      body: JSON.stringify({ model: 'claude-opus-5-5', max_tokens: 16000, system: SWEEP_SYSTEM, messages, tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 15 }], output_config: { effort: 'medium' }, fallbacks: 'default' }),
+    });
+    res = await r.json().catch(() => null);
+    if (!r.ok || !res) return null;
+    if (res.stop_reason !== 'pause_turn') break;
+    messages = [...messages, { role: 'assistant', content: res.content }];
+  }
+  if (!res || res.stop_reason === 'refusal') return { roles: [] };
+  const text = (res.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+  const a = text.indexOf('['), z = text.lastIndexOf(']');
+  let roles = []; try { roles = JSON.parse(text.slice(a, z + 1)); } catch (e) {}
+  return { roles: (Array.isArray(roles) ? roles : []).filter(x => x && typeof x.url === 'string' && /^https:\/\//.test(x.url)).slice(0, 80) };
+}
+
 function cors(req) {
   const o = req.headers.get('Origin');
   return {
@@ -57,7 +127,17 @@ export default {
     const reply = (body, status) => new Response(body, { status, headers: { ...h, 'Content-Type': 'application/json' } });
 
     const name = new URL(req.url).pathname.replace(/^\/+/, '');
-    if (!STORES.includes(name) && name !== 'contacts' && name !== 'ask') return reply('{}', 404);
+    if (!STORES.includes(name) && !['contacts', 'ask', 'roles', 'roles-sweep'].includes(name)) return reply('{}', 404);
+
+    // The daily collector on GitHub (see fromGitHub above), not the browser.
+    if ((name === 'roles' || name === 'roles-sweep') && req.method === 'POST') {
+      if (!(await fromGitHub(req))) return reply('{}', 401);
+      const body = await req.text();
+      if (body.length > 3_000_000) return reply('{}', 413);
+      if (name === 'roles') { const n = await saveRoles(env, body); return n === false ? reply('{}', 400) : reply(JSON.stringify({ saved: n }), 200); }
+      const out = await sweepRoles(env, body);
+      return out ? reply(JSON.stringify(out), 200) : reply('{"roles":[]}', 502);
+    }
 
     const tok = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
     if (!/^[0-9a-f]{64}$/.test(tok)) return reply('{}', 401);
@@ -66,6 +146,11 @@ export default {
     if (!want) await env.NOTES.put('auth', got);          // first sync claims the server
     else if (want !== got) return reply('{}', 401);
 
+    if (name === 'roles') {
+      if (req.method !== 'GET') return reply('{}', 405);
+      return reply((await env.NOTES.get('roles')) || '{"updated":0,"roles":[]}', 200);
+    }
+    if (name === 'roles-sweep') return reply('{}', 405);
     if (name === 'contacts') {
       if (req.method !== 'GET' || !env.SHEET_URL || !env.SHEET_KEY) return reply('{}', 404);
       const r = await fetch(env.SHEET_URL + '?key=' + encodeURIComponent(env.SHEET_KEY), { redirect: 'follow' });

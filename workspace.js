@@ -216,7 +216,7 @@
     if (i === page) showPage(); else animateTurn([dateForm, sheetEl], i > page ? 1 : -1, function () { page = i; showPage(); });
   }
   function paintCarry() {
-    var n = (calOn || contactsOn || askOn || spendOn) ? 0 : carryList().length;
+    var n = (calOn || contactsOn || askOn || spendOn || applyOn) ? 0 : carryList().length;
     carryBtn.hidden = !n; carryBtn.textContent = 'carry over ' + n;
   }
   carryBtn.addEventListener('click', carryOver);
@@ -361,13 +361,13 @@
     page = Math.max(0, Math.min(to, pages.length - 1));
     showPage(); save();
   }
-  prev.addEventListener('click', function () { if (!contactsOn && !calOn && !askOn && !spendOn) turn(page - 1); });
-  next.addEventListener('click', function () { if (!contactsOn && !calOn && !askOn && !spendOn) turn(page + 1); });
+  prev.addEventListener('click', function () { if (!contactsOn && !calOn && !askOn && !spendOn && !applyOn) turn(page - 1); });
+  next.addEventListener('click', function () { if (!contactsOn && !calOn && !askOn && !spendOn && !applyOn) turn(page + 1); });
 
   // Keyboard: left/right arrows flip pages (unless you are typing in a line
   // that has text), Esc goes back to the homepage.
   ws.addEventListener('keydown', function (e) {
-    if (book.hidden || askOn || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (book.hidden || askOn || applyOn || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
     var a = document.activeElement;
     if (spendOn) { if (!spMenu.hidden || (a && a.tagName === 'INPUT' && a.value)) return; e.preventDefault(); spFlip(e.key === 'ArrowRight' ? 1 : -1); return; }
     if (a && a.tagName === 'INPUT' && a.type !== 'checkbox' && a.value && a !== dateIn) return;
@@ -490,6 +490,7 @@
     showCompany();
   }
   function setContacts(on) {
+    if (on && applyOn) setApply(false);
     contactsOn = on;
     book.classList.toggle('contacts', on);
     tplBtn.hidden = !on; if (tplOn) { tplOn = false; book.classList.remove('tpl'); tplBtn.textContent = 'template'; }
@@ -506,6 +507,154 @@
     if (askOn) setAsk(false);
     if (current === 'mumbai' || current === 'la') setCalendar(!calOn); else setContacts(!contactsOn);
   });
+
+  // ----- apply (work notebook) -----
+  // Summer 2027 internships in Sam's role families, collected every morning by
+  // a GitHub job (tools/roles/collect.mjs) and kept on the sync server. Big
+  // names sort first; "new" is what appeared in the latest run (topped up from
+  // earlier in the week to at least 20). Saved / applied / hidden marks and
+  // the big-name list live, encrypted, in the work notebook.
+  var BIG_NAMES = ['Google', 'Microsoft', 'Apple', 'Amazon', 'Meta', 'Uber', 'Netflix', 'Salesforce', 'Adobe', 'NVIDIA', 'Stripe', 'Airbnb', 'LinkedIn', 'Oracle', 'IBM', 'Intel', 'Cisco', 'Tesla', 'Disney', 'Spotify', 'Snap', 'Pinterest', 'DoorDash', 'Lyft', 'Coinbase', 'Robinhood', 'Databricks', 'Snowflake', 'OpenAI', 'Anthropic', 'Visa', 'Mastercard', 'American Express', 'Capital One', 'PayPal', 'Intuit', 'Bloomberg', 'Goldman Sachs', 'JPMorgan', 'Morgan Stanley', 'Bank of America', 'Citi', 'BlackRock', 'McKinsey', 'BCG', 'Bain', 'Deloitte', 'PwC', 'EY', 'KPMG', 'Accenture', 'Walmart', 'Target', 'Nike', 'PepsiCo', 'Coca-Cola', 'Procter & Gamble', 'T-Mobile', 'Verizon', 'ServiceNow', 'Workday', 'Palantir', 'Shopify', 'Atlassian', 'Dell', 'Qualcomm', 'AMD', 'TikTok', 'Samsung'];
+  var MIN_NEW = 20, DAY = 864e5;
+  var applyOn = false, rlTab = 'new', rlData = null, rlEditing = false;
+  var applyBtn = $('wsApply'), rlBox = $('wsRoles'), rlEditBtn = $('rlEdit');
+  function bigList() { return extra.bigNames || BIG_NAMES; }
+  function squash(s) { return String(s).toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function isBig(co) {
+    var c = ' ' + squash(co) + ' ';
+    return bigList().some(function (b) { b = squash(b); return b && c.indexOf(' ' + b + ' ') >= 0; });
+  }
+  function marks() { return extra.roleMarks || (extra.roleMarks = {}); }
+  function mark(r) { var m = (extra.roleMarks || {})[r.id]; return m ? m.m : ''; }
+  function setMark(r, m) {
+    var all = marks();
+    // Saved and applied roles keep their details, so they stay listed after
+    // the posting closes and drops out of the daily list.
+    if (m) all[r.id] = { m: m, co: r.co, title: r.title, url: r.url, places: r.places, posted: r.posted, fam: r.fam, at: Date.now() };
+    else delete all[r.id];
+    save();
+  }
+  function isNew(r, upd) { return upd - (r.first || 0) < 26 * 3600e3 && (!r.posted || upd - r.posted < 4 * DAY); }
+  function byRank(a, b) {
+    var x = isBig(a.co), y = isBig(b.co);
+    if (x !== y) return x ? -1 : 1;
+    return (b.posted || b.first || 0) - (a.posted || a.first || 0);
+  }
+  function ago(t) {
+    if (!t) return '';
+    var h = Math.max(0, Math.floor((Date.now() - t) / 3600e3));
+    return h < 24 ? h + 'h' : Math.floor(h / 24) + 'd';
+  }
+  function rlRows() {
+    var d = rlData || { updated: 0, roles: [] }, upd = d.updated || Date.now();
+    var live = d.roles.filter(function (r) { return mark(r) !== 'hidden'; });
+    var kept = function (m) {
+      var ids = {}; d.roles.forEach(function (r) { ids[r.id] = r; });
+      return Object.keys(marks()).filter(function (id) { return marks()[id].m === m; }).map(function (id) {
+        var s = marks()[id]; return ids[id] || { id: id, co: s.co, title: s.title, url: s.url, places: s.places || [], posted: s.posted, fam: s.fam, gone: true };
+      });
+    };
+    if (rlTab === 'saved') return { rows: kept('saved').sort(byRank) };
+    if (rlTab === 'applied') return { rows: kept('applied').sort(function (a, b) { return (marks()[b.id].at || 0) - (marks()[a.id].at || 0); }) };
+    if (rlTab === 'week') return { rows: live.filter(function (r) { return upd - (r.posted || r.first || 0) < 7 * DAY; }).sort(byRank) };
+    if (rlTab === 'all') return { rows: live.slice().sort(byRank) };
+    var fresh = live.filter(function (r) { return isNew(r, upd); }).sort(byRank);
+    var more = fresh.length >= MIN_NEW ? [] : live.filter(function (r) { return !isNew(r, upd); })
+      .sort(function (a, b) { return (b.posted || b.first || 0) - (a.posted || a.first || 0); }).slice(0, MIN_NEW - fresh.length).sort(byRank);
+    return { rows: fresh, more: more };
+  }
+  function rlCounts() {
+    var keep = rlTab; var n = {};
+    ['new', 'week', 'all', 'saved', 'applied'].forEach(function (t) { rlTab = t; var r = rlRows(); n[t] = r.rows.length; });
+    rlTab = keep; return n;
+  }
+  function rlRow(r, upd) {
+    var row = mk('div', 'rl-row'), big = isBig(r.co), m = mark(r);
+    if (big) row.classList.add('big');
+    if (m) row.classList.add(m);
+    row.appendChild(mk('span', 'rl-big', big ? '✦' : ''));
+    var co = mk('span', 'rl-co', r.co); co.title = r.co; row.appendChild(co);
+    var ti = mk('span', 'rl-ti', r.title); ti.title = r.title + (r.fam ? ' · ' + r.fam : ''); row.appendChild(ti);
+    var lo = mk('span', 'rl-lo', (r.places || []).join('; ')); lo.title = lo.textContent; row.appendChild(lo);
+    var ag = mk('span', 'rl-ag');
+    if (r.gone) ag.textContent = 'closed';
+    else {
+      if (isNew(r, upd)) ag.appendChild(mk('b', null, 'new'));
+      ag.appendChild(document.createTextNode(ago(r.posted || r.first)));
+    }
+    row.appendChild(ag);
+    var mb = mk('button', 'rl-mk' + (m ? ' ' + m : ''), m || 'save'); mb.type = 'button';
+    mb.title = 'save · applied · clear';
+    mb.addEventListener('click', function () { setMark(r, { '': 'saved', saved: 'applied', applied: '' }[m] || ''); drawRoles(); });
+    row.appendChild(mb);
+    var x = mk('button', 'rl-x', m === 'hidden' ? '' : '×'); x.type = 'button'; x.title = 'hide this role'; x.setAttribute('aria-label', 'hide ' + r.co + ' ' + r.title);
+    x.addEventListener('click', function () { setMark(r, rlTab === 'saved' || rlTab === 'applied' ? '' : 'hidden'); drawRoles(); });
+    row.appendChild(x);
+    var go = mk('a', 'rl-go', 'apply →'); go.href = r.url; go.target = '_blank'; go.rel = 'noopener noreferrer'; go.title = r.url;
+    row.appendChild(go);
+    return row;
+  }
+  function drawRoles() {
+    if (!applyOn) return;
+    rlBox.textContent = '';
+    rlBox.classList.toggle('editing', rlEditing);
+    var tabs = mk('div', 'rl-tabs'), n = rlCounts();
+    [['new', 'new'], ['week', 'this week'], ['all', 'all'], ['saved', 'saved'], ['applied', 'applied']].forEach(function (t) {
+      var b = mk('button', 'rl-tab' + (rlTab === t[0] && !rlEditing ? ' on' : ''), t[1] + ' · ' + n[t[0]]); b.type = 'button';
+      b.addEventListener('click', function () { rlEditing = false; rlTab = t[0]; drawRoles(); });
+      tabs.appendChild(b);
+    });
+    var upd = rlData && rlData.updated;
+    var when = mk('span', 'rl-when', rlEditing ? 'one company per line' : !rlData ? 'loading…' : upd ? 'checked ' + whenText(upd) + ' · usa · summer 2027' : 'first check runs tomorrow morning');
+    tabs.appendChild(when);
+    rlBox.appendChild(tabs);
+    var ta = mk('textarea', 'rl-names'); ta.value = bigList().join('\n'); ta.setAttribute('aria-label', 'big-name companies, one per line'); ta.spellcheck = false;
+    ta.addEventListener('input', function () {
+      clearTimeout(ta._t);
+      ta._t = setTimeout(function () { extra.bigNames = ta.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean); save(); }, 400);
+    });
+    rlBox.appendChild(ta);
+    var list = mk('div', 'rl-list'), head = mk('div', 'rl-head');
+    ['', 'company', 'role', 'where', 'posted', '', '', ''].forEach(function (t, i) { head.appendChild(mk('span', i === 3 ? 'h-lo' : i === 4 ? 'h-ag' : null, t)); });
+    list.appendChild(head);
+    var got = rlRows(), stamp = upd || Date.now();
+    got.rows.forEach(function (r) { list.appendChild(rlRow(r, stamp)); });
+    if (got.more && got.more.length) {
+      list.appendChild(mk('div', 'rl-sep', got.rows.length ? 'earlier this week' : 'nothing new since the last check · earlier this week'));
+      got.more.forEach(function (r) { list.appendChild(rlRow(r, stamp)); });
+    }
+    if (!got.rows.length && !(got.more && got.more.length)) list.appendChild(mk('div', 'rl-empty', rlData ? { saved: 'nothing saved yet', applied: 'nothing marked applied yet' }[rlTab] || 'no roles yet' : ''));
+    rlBox.appendChild(list);
+    // Redrawing removes the button that had focus; keep focus inside the
+    // notebook so Esc and "back" still work.
+    if (rlEditing) ta.focus();
+    else if (!ws.contains(document.activeElement) || document.activeElement === document.body) rlBox.focus({ preventScroll: true });
+  }
+  function whenText(t) {
+    var d = new Date(t), now = new Date();
+    var time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase().replace(' ', '');
+    if (d.toDateString() === now.toDateString()) return 'today ' + time;
+    var y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return 'yesterday ' + time;
+    return dstr(d).slice(0, 5) + ' ' + time;
+  }
+  async function loadRoles() {
+    var r = await remote('GET', 'roles');
+    if (!applyOn) return;
+    rlData = r && Array.isArray(r.roles) ? r : { updated: 0, roles: [] };
+    drawRoles();
+  }
+  function setApply(on) {
+    if (on) { if (contactsOn) setContacts(false); if (askOn) setAsk(false); }
+    applyOn = on; rlEditing = false;
+    book.classList.toggle('apply', on);
+    applyBtn.textContent = on ? 'notes' : 'apply';
+    paintCarry();
+    if (on) { rlTab = 'new'; drawRoles(); loadRoles(); }
+    else { rlBox.textContent = ''; showPage(); input.focus(); }
+  }
+  applyBtn.addEventListener('click', function () { if (!turning) setApply(!applyOn); });
+  rlEditBtn.addEventListener('click', function () { if (applyOn) { rlEditing = !rlEditing; rlEditBtn.textContent = rlEditing ? 'done' : 'edit list'; drawRoles(); } });
 
   // ----- calendar (personal notebook) -----
   // A month grid. Each day is a notebook page dated that day: days with lines
@@ -1228,7 +1377,7 @@
   }
   async function setAsk(on) {
     if (on && !SYNC) return;
-    if (on) { if (calOn) setCalendar(false); if (contactsOn) setContacts(false); if (spendOn) spendOff(); }
+    if (on) { if (calOn) setCalendar(false); if (contactsOn) setContacts(false); if (spendOn) spendOff(); if (applyOn) setApply(false); }
     askOn = on; book.classList.toggle('ask', on);
     askBtn.textContent = on ? 'notes' : 'ask'; newChat.hidden = !on;
     paintCarry();
@@ -1369,6 +1518,7 @@
     cSwitch.hidden = !((name === 'ny' && SYNC) || name === 'mumbai' || name === 'la'); contactsOn = false; calOn = false; tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); classesEl.hidden = true;
     spendBtn.hidden = name !== 'mumbai'; spendOff();
     askBtn.hidden = !SYNC; askOn = false; book.classList.remove('ask'); newChat.hidden = true;
+    applyBtn.hidden = !(name === 'ny' && SYNC); applyOn = false; rlEditing = false; book.classList.remove('apply'); applyBtn.textContent = 'apply'; rlEditBtn.textContent = 'edit list'; rlBox.textContent = '';
     book.classList.remove('contacts'); book.classList.remove('cal'); cSwitch.textContent = name === 'ny' ? 'contacts' : 'calendar';
     var got = await load(name); pages = got.pages; extra = got.extra;
     page = pages.length - 1; noteLoad(name);
@@ -1391,6 +1541,7 @@
     clearInterval(cTimer); contactsOn = false; companies = []; lastRows = ''; cpage = 0; cTable.textContent = ''; book.classList.remove('contacts');
     calOn = false; calGrid.textContent = ''; book.classList.remove('cal'); classesEl.hidden = true;
     tplOn = false; tplBtn.hidden = true; book.classList.remove('tpl'); tplBtn.textContent = 'template';
+    applyOn = false; rlEditing = false; rlData = null; rlBox.textContent = ''; book.classList.remove('apply'); applyBtn.textContent = 'apply'; rlEditBtn.textContent = 'edit list';
     spendOff(); spRows.textContent = ''; spRevEl.textContent = ''; spW.value = ''; spA.value = '';
     heldPw = null; touchBtn.hidden = true; busy = false; fromCal = false;
     askOn = false; asking = false; chat = null; me = null; chatName = null; chatEl.textContent = ''; book.classList.remove('ask'); askBtn.textContent = 'ask'; newChat.hidden = true; carryBtn.hidden = true;
@@ -1413,6 +1564,7 @@
   function up() {
     if (!book.hidden && !turning) {
       if (askOn) { setAsk(false); return; }
+      if (applyOn) { if (rlEditing) { rlEditing = false; rlEditBtn.textContent = 'edit list'; drawRoles(); } else setApply(false); return; }
       if (spendOn) { if (spReview) { spReview = false; spOpen = {}; toKind('week'); drawSpend(); spW.focus(); } else setSpend(false); return; }
       if (fromCal && !calOn && !contactsOn) { fromCal = false; setCalendar(true); return; }
     }
