@@ -414,3 +414,9 @@ input.sp-edit.sp-a { font: 300 15px "JetBrains Mono", monospace; text-align: rig
 .nw-tab.on { color: var(--fg); }
 .nw-none { font: 300 13px "JetBrains Mono", monospace; color: rgba(236,235,232,.3); padding: 10px 0; }
 @media (max-width: 1260px) { .ws-news { display: none; } }
+
+/* ----- city doorways: the knot becomes the skyline behind the lock screen (door.js, v=47) ----- */
+.door { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 19; pointer-events: none; }
+.door.out { opacity: 0; transition: opacity .35s ease; }
+.ws.at-door { background: transparent; align-items: flex-start; padding-top: var(--door-top, 60vh); }
+.ws.door-in { transition: background-color .4s ease; }

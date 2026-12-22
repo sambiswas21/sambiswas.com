@@ -113,6 +113,7 @@
       if (l < 1e-3) { nx = x - (r.left + r.width / 2); ny = y - (r.top + r.height / 2); l = Math.hypot(nx, ny) || 1; }
       return { nx: nx / l, ny: ny / l, spin: spinSpeed };
     },
+    pause: function (on) { if (on) { cancelAnimationFrame(raf); raf = 0; } else if (!raf) start(); },
     wave: function (p, env) {
       wP = p; wEnv = env;
       if (still && still.matches) frame(A, Bang);

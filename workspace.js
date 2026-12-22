@@ -1582,6 +1582,7 @@
     book.classList.remove('contacts'); book.classList.remove('cal'); cSwitch.textContent = name === 'ny' ? 'contacts' : 'calendar';
     var got = await load(name); pages = got.pages; extra = got.extra;
     page = pages.length - 1; noteLoad(name);
+    if (window.siteDoor) window.siteDoor.enter();
     lock.hidden = true; book.hidden = false; showPage(); placeRails(); newsOn(name); input.focus();
     touch(); clearInterval(idleTimer); idleTimer = setInterval(checkIdle, 10000);
     syncIn(name);
@@ -1592,7 +1593,9 @@
     ws.hidden = false; document.body.style.overflow = 'hidden';
     pass.value = '';
     book.hidden = true; lock.hidden = false; touchBtn.hidden = true;
-    touchGo.hidden = !touchRec(); pass.focus();
+    touchGo.hidden = !touchRec();
+    if (window.siteDoor) window.siteDoor.open(name);   // the knot becomes the city's skyline (door.js)
+    pass.focus({ preventScroll: true });
   }
   function hide() {
     // Closing locks everything again: the key and the notes are dropped from
@@ -1609,6 +1612,7 @@
     key = null; tok = null; items = []; pages = []; extra = {}; page = 0; current = null; list.textContent = ''; input.value = '';
     book.hidden = true;
     ws.hidden = true; document.body.style.overflow = ''; pass.value = '';
+    if (window.siteDoor) window.siteDoor.close();
     if (opener) opener.focus();
   }
 
