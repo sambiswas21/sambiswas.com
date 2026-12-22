@@ -115,108 +115,6 @@
     return { ch, al, rnd, put, shape, box, poly, line, ell, back };
   }
 
-  // Pieces drawn on their own as well, so flight.js can stand them up in 3D.
-  function sign({ put }, c, row0) {
-    const F = {
-      H: ['1001', '1001', '1111', '1001', '1001'],
-      O: ['0110', '1001', '1001', '1001', '0110'],
-      L: ['1000', '1000', '1000', '1000', '1111'],
-      Y: ['1001', '1001', '0110', '0110', '0110'],
-      W: ['10001', '10001', '10101', '11011', '10001'],
-      D: ['1110', '1001', '1001', '1001', '1110'],
-    };
-    const by = [0, 1, 0, 0, 1, 0, 0, 1, 0];
-    [...'HOLLYWOOD'].forEach((L, i) => {
-      const g = F[L],
-        b = row0 + by[i];
-      const wd = g[0].length;
-      for (let r = -1; r < 6; r++) for (let k = -1; k <= wd; k++) put(c + k, b + r, '', 0);
-      g.forEach((row, j) =>
-        [...row].forEach((v, k) => {
-          if (v === '1') put(c + k, b + 4 - j, '@', 1);
-        }),
-      );
-      c += wd + 1;
-    });
-  }
-  function palm({ put, ell }, x, h, b, sz = 1) {
-    for (let y = 0; y < h; y += 0.5) {
-      const t = y / h,
-        px = x + b * t * t;
-      for (const o of [-1, 2]) put(Math.floor(px / CW) + o, Math.floor(y), '', 0);
-      put(Math.floor(px / CW), Math.floor(y), y % 2 < 1 ? '#' : '%', 0.95);
-      put(Math.floor(px / CW) + 1, Math.floor(y), '!', 0.55);
-    }
-    const cx = x + b,
-      cy = h;
-    for (const [a, l] of [
-      [-0.35, 6],
-      [0.1, 6.4],
-      [0.55, 5.6],
-      [1.05, 4.6],
-      [1.57, 3.6],
-      [2.1, 4.6],
-      [2.6, 5.6],
-      [3.04, 6.4],
-      [3.5, 6],
-    ])
-      for (let q = 0; q < 1; q += 0.035) {
-        const L = l * sz * q,
-          X = cx + Math.cos(a) * L,
-          Y = cy + Math.sin(a) * L * 0.95 - q * q * 3.4 * sz;
-        const k = q < 0.35 ? '@' : q < 0.7 ? '#' : '*';
-        put(Math.floor(X / CW), Math.floor(Y), k, 1 - 0.3 * q);
-        if (q > 0.2 && q < 0.92) put(Math.floor(X / CW), Math.floor(Y) - 1, Math.cos(a) > 0 ? '\\' : '/', 0.6);
-      }
-    ell(cx, cy - 0.4, 1, 0.9, 0.9);
-  }
-  function gateway({ shape, box, ell, line }, g) {
-    shape(
-      (x, y) => {
-        if (Math.abs(x - g) < 15 && y < 21) return 0;
-      },
-      1,
-      g - 14.5,
-      g + 14.5,
-    );
-    shape(
-      (x, y, c, r) => {
-        const u = Math.abs(x - g);
-        if (u > 13 || y > (u < 6.6 ? 20 : 16)) return;
-        const arch = (cx, w, h) => {
-          const a = Math.abs(x - cx);
-          return a < w && y < h - 1.25 * Math.pow(a / w, 1.7) * w * 0.8;
-        };
-        if (arch(g, 3.3, 14.5)) return 0;
-        if (arch(g - 9.8, 1.6, 9.5) || arch(g + 9.8, 1.6, 9.5)) return 0;
-        const top = u < 6.6 ? 20 : 16;
-        if (top - y < 1) return 0.98;
-        if (Math.abs(y - (top - 3.5)) < 0.5) return 0.4;
-        if (Math.abs(u - 6.4) < 0.5) return 0.95;
-        return (x < g + 4 ? 0.8 : 0.5) * ((r + c) % 3 ? 1 : 0.72);
-      },
-      1,
-      g - 13,
-      g + 13,
-    );
-    for (const q of [-5.8, 5.8]) {
-      box(g + q, 2.4, 20, 23.5, { split: 0.6 });
-      ell(g + q, 23.5, 1.5, 2, 0.95, 1, true);
-      line(g + q, 25, g + q, 27, 0.95, '|');
-    }
-    for (const q of [-12, 12]) {
-      box(g + q, 2, 16, 18, { split: 0.6 });
-      ell(g + q, 18, 1.2, 1.5, 0.9, 1, true);
-    }
-  }
-  function props() {
-    const s = scene(3);
-    palm(s, 9, 30, 1.6, 1.1);
-    sign(s, 40, 0);
-    gateway(s, 79);
-    return s;
-  }
-
   function ny() {
     const s = scene(7),
       { box, poly, line, ell, shape, put } = s;
@@ -387,7 +285,29 @@
       const e = h - y;
       return e < 1 ? 0.62 : Math.max(0.03, 0.26 + g * 0.35 - e * 0.02 + 0.06 * Math.sin(x * 1.7 + y * 2.3));
     }, 0.62);
-    sign(s, 44, 14);
+    // sign
+    const F = {
+      H: ['1001', '1001', '1111', '1001', '1001'],
+      O: ['0110', '1001', '1001', '1001', '0110'],
+      L: ['1000', '1000', '1000', '1000', '1111'],
+      Y: ['1001', '1001', '0110', '0110', '0110'],
+      W: ['10001', '10001', '10101', '11011', '10001'],
+      D: ['1110', '1001', '1001', '1001', '1110'],
+    };
+    let c = 44;
+    const by = [0, 1, 0, 0, 1, 0, 0, 1, 0];
+    [...'HOLLYWOOD'].forEach((L, i) => {
+      const g = F[L],
+        b = 14 + by[i];
+      const wd = g[0].length;
+      for (let r = -1; r < 6; r++) for (let k = -1; k <= wd; k++) put(c + k, b + r, '', 0);
+      g.forEach((row, j) =>
+        [...row].forEach((v, k) => {
+          if (v === '1') put(c + k, b + 4 - j, '@', 1);
+        }),
+      );
+      c += wd + 1;
+    });
     // Griffith observatory on the right hill
     const gx = 123,
       gy = Math.floor(hill(gx)) + 0;
@@ -451,11 +371,42 @@
     );
     line(105, 28, 105, 30, 0.95, '|');
     // street palms
-    palm(s, 9, 33, 2, 1.15);
-    palm(s, 19, 24, -1.5, 0.95);
-    palm(s, 28, 10, 1.2, 0.65);
-    palm(s, 134, 29, -2.5, 1.1);
-    palm(s, 47, 8, -1, 0.55);
+    function palm(x, h, b, sz = 1) {
+      for (let y = 0; y < h; y += 0.5) {
+        const t = y / h,
+          px = x + b * t * t;
+        for (const o of [-1, 2]) put(Math.floor(px / CW) + o, Math.floor(y), '', 0);
+        put(Math.floor(px / CW), Math.floor(y), y % 2 < 1 ? '#' : '%', 0.95);
+        put(Math.floor(px / CW) + 1, Math.floor(y), '!', 0.55);
+      }
+      const cx = x + b,
+        cy = h;
+      for (const [a, l] of [
+        [-0.35, 6],
+        [0.1, 6.4],
+        [0.55, 5.6],
+        [1.05, 4.6],
+        [1.57, 3.6],
+        [2.1, 4.6],
+        [2.6, 5.6],
+        [3.04, 6.4],
+        [3.5, 6],
+      ])
+        for (let q = 0; q < 1; q += 0.035) {
+          const L = l * sz * q,
+            X = cx + Math.cos(a) * L,
+            Y = cy + Math.sin(a) * L * 0.95 - q * q * 3.4 * sz;
+          const k = q < 0.35 ? '@' : q < 0.7 ? '#' : '*';
+          put(Math.floor(X / CW), Math.floor(Y), k, 1 - 0.3 * q);
+          if (q > 0.2 && q < 0.92) put(Math.floor(X / CW), Math.floor(Y) - 1, Math.cos(a) > 0 ? '\\' : '/', 0.6);
+        }
+      ell(cx, cy - 0.4, 1, 0.9, 0.9);
+    }
+    palm(9, 33, 2, 1.15);
+    palm(19, 24, -1.5, 0.95);
+    palm(28, 10, 1.2, 0.65);
+    palm(134, 29, -2.5, 1.1);
+    palm(47, 8, -1, 0.55);
     return s;
   }
 
@@ -525,8 +476,46 @@
       ell(tx + q, 13.5, 2.1, 3.2, (u) => 0.95 - 0.55 * Math.max(0, u + 0.1), 1, true);
       line(tx + q, 16.5, tx + q, 18.4, 0.9, '|');
     }
-    gateway(s, 79);
+    // Gateway of India in front
+    const g = 79;
+    shape(
+      (x, y) => {
+        if (Math.abs(x - g) < 15 && y < 21) return 0;
+      },
+      1,
+      g - 14.5,
+      g + 14.5,
+    );
+    shape(
+      (x, y, c, r) => {
+        const u = Math.abs(x - g);
+        if (u > 13 || y > (u < 6.6 ? 20 : 16)) return;
+        const arch = (cx, w, h) => {
+          const a = Math.abs(x - cx);
+          return a < w && y < h - 1.25 * Math.pow(a / w, 1.7) * w * 0.8;
+        };
+        if (arch(g, 3.3, 14.5)) return 0;
+        if (arch(g - 9.8, 1.6, 9.5) || arch(g + 9.8, 1.6, 9.5)) return 0;
+        const top = u < 6.6 ? 20 : 16;
+        if (top - y < 1) return 0.98;
+        if (Math.abs(y - (top - 3.5)) < 0.5) return 0.4;
+        if (Math.abs(u - 6.4) < 0.5) return 0.95;
+        return (x < g + 4 ? 0.8 : 0.5) * ((r + c) % 3 ? 1 : 0.72);
+      },
+      1,
+      g - 13,
+      g + 13,
+    );
+    for (const q of [-5.8, 5.8]) {
+      box(g + q, 2.4, 20, 23.5, { split: 0.6 });
+      ell(g + q, 23.5, 1.5, 2, 0.95, 1, true);
+      line(g + q, 25, g + q, 27, 0.95, '|');
+    }
+    for (const q of [-12, 12]) {
+      box(g + q, 2, 16, 18, { split: 0.6 });
+      ell(g + q, 18, 1.2, 1.5, 0.9, 1, true);
+    }
     return s;
   }
-  window.siteSkylines = { C, R, ny, la, mumbai, props };
+  window.siteSkylines = { C, R, ny, la, mumbai };
 })();

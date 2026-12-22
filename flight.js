@@ -1,12 +1,13 @@
 // The flight between a city's skyline and its notebook: down an avenue, up the
 // face of a tower and in through the one lit window, which holds the real
-// notebook page. Closing a notebook plays it backwards.
+// notebook page. Los Angeles goes to a mansion in the hills instead, and into a
+// glass on a table by its pool. Closing a notebook plays it backwards.
 // The city is a list of boxes, ray-cast once per text character on the
 // graphics chip (WebGL2), so it stays smooth. door.js starts it; without
 // WebGL2 start() returns false and door.js falls back to a plain fade.
 (function () {
   var S = window.siteSkylines, ws = document.getElementById('ws');
-  if (!S || !ws || !S.props) return;
+  if (!S || !ws) return;
 
   var IN = 3.7, OUT = 2.7, FADE = 0.55;             // seconds: in, back out, and the skyline melting into the homepage
   var D0 = 150, TZ = 236, FAR = 34, TOP = 260;      // the skyline's distance, the tower's, how close we climb, the tower's height
@@ -26,27 +27,19 @@
       marks: [[43, 15, 9, 0, 12], [43, 12, 14, 1, 10], [43, 9.4, 30, 2, 8], [43, 7, 32.5, 3, 6], [43, 4.4, 35, 4, 4], [43, 2.6, 39, 5, 2],
         [62, 9, 20, 0, 9], [62, 6.6, 27, 1, 7], [62, 4, 31, 2, 4], [62, 2, 34, 3, 2], [77, 4.4, 33, 2, 5], [94, 10.4, 37, 2, 10],
         [86, 6, 17, 0, 8], [103, 6, 20, 0, 8], [70, 6, 16, 0, 6], [53, 5, 13, 0, 7], [33, 6, 17, 0, 8], [27, 6, 11, 0, 8]] },
-    // between US Bank Tower and City Hall, then a boulevard of palms with the hills behind
-    la: { tx: 97.2, turn: 2.3, over: 21, flat: [50, 110], cut: 12, near: [7, 8], back: [9, 14], width: [10, 9], palms: true, hills: true,
-      marks: [[58, 7, 17, 0, 8], [96, 6, 16, 0, 7], [52, 6, 11, 0, 7], [66, 8, 26, 0, 8], [75.5, 9.2, 36, 1, 9], [87.5, 11.4, 24, 0, 11], [87.5, 9.4, 31, 1, 9],
-        [87.5, 7.4, 35, 2, 7], [105, 15, 6, 0, 10], [105, 7.6, 20, 1, 7], [105, 5.6, 23, 2, 5]] },
+    // over the Hollywood sign to a mansion in the hills, and into the glass on its poolside table (HILLS)
+    la: { hills: true, secs: [5.4, 3.8], flat: [999, 999], cut: 3 },
     // straight through the arch of the Gateway of India
     mumbai: { tx: 79, turn: 2.6, over: 7.2, flat: [999, 999], cut: 5, near: [9, 14], back: [16, 38], width: [6, 6], lamps: true, marks: [] }
   };
 
   function build(name, WW, WH) {
+    if (CITIES[name].hills) return mansion();
     var C = CITIES[name], tx = C.tx, B = [], n = 0;
     function box(x, w, h, z, d, o) {
       o = o || {};
-      B.push({ a: x - w / 2, b: x + w / 2, h: h, y0: 0, z: z, e: z + d, fw: o.fw || 2.1, fh: o.fh || 2.4, kind: 0, id: B.length + 1, col: 0, row: 0, k: 1 });
+      B.push({ a: x - w / 2, b: x + w / 2, h: h, y0: 0, z: z, e: z + d, fw: o.fw || 2.1, fh: o.fh || 2.4, kind: 0, id: B.length + 1 });
     }
-    // a flat cut-out from the props sheet: columns c0..c1, rows from 0, k units per row
-    function card(x, y, z, c0, c1, rows, k) {
-      var w = (c1 - c0) * 0.6 * k;
-      B.push({ a: x - w / 2, b: x + w / 2, h: y + rows * k, y0: y, z: z, e: z + 0.01, fw: 1, fh: 1, kind: 2, id: B.length + 1, col: c0, row: 0, k: k });
-    }
-    // a palm, drawn from curves so it stays sharp close up
-    function palm(x, z, h) { B.push({ a: x - h * 0.4, b: x + h * 0.4, h: h * 1.25, y0: 0, z: z, e: z + 0.01, fw: h, fh: rnd(x, z) - 0.5, kind: 3, id: B.length + 1, col: 0, row: 0, k: 1 }); }
     C.marks.forEach(function (m) { box.apply(null, m); });
     for (var z = 16; z < TZ - 8; z += 15 + 3 * rnd(z, 3)) {
       [-1, 1].forEach(function (side) {
@@ -60,12 +53,42 @@
         }
       });
     }
-    if (C.palms) for (z = 13; z < TZ - 16; z += 21) [-1, 1].forEach(function (side) { palm(tx + side * 6.6, z + (side > 0 ? 9 : 0), 17 + 6 * rnd(z, side)); });
-    if (C.hills) card(tx - 58, 47, 335, 39, 91, 6, 1.1);
     box(tx, 24, TOP, TZ, 14, { fw: WW * 1.5, fh: WH * 2.05 });
     B[B.length - 1].kind = 1;
     for (var i = 0; i < 16; i++) box(tx - 95 + i * 12.5, 9 + rnd(i, 8) * 5, 16 + rnd(i, 9) * 40, TZ + 34 + rnd(i, 3) * 50, 12, { fw: 1.8 });
     return B.sort(function (p, q) { return p.z - q.z; });
+  }
+
+  // The house on the hill. Boxes: x from, to, y from, to, z from, to, material
+  // (1 white concrete, 2 lit glass walls, 3 wooden deck, 4 pool, 5 cushions, 6 stone).
+  function mansion() {
+    var B = [];
+    function add(a, b, y0, h, z, e, mat, bay) { B.push({ a: a, b: b, h: h, y0: y0, z: z, e: e, fw: mat, fh: bay || 2.2, kind: 0, id: B.length + 1 }); }
+    function palm(x, y, z, h) { B.push({ a: x - h * 0.4, b: x + h * 0.4, h: h * 1.25, y0: y, z: z, e: z + 0.01, fw: h, fh: rnd(x, z) - 0.5, kind: 3, id: B.length + 1 }); }
+    add(-21, 23, -0.3, 0, -8.6, -5.2, 3); add(-21, -15, -0.3, 0, -5.2, 0, 3); add(11, 23, -0.3, 0, -5.2, 0, 3); add(-21, 23, -0.3, 0, 0, 14, 3);
+    add(-20, 22, -5, -0.3, -8.2, 14, 6); add(-22, 24, -0.55, -0.3, -9, 14, 1);
+    add(-15, 11, -0.3, -0.06, -5.2, 0, 4);
+    // ground floor, first floor hung out to the right, a small top floor, and the slabs between them
+    add(-13, 15, 0, 3.4, 4, 13, 2, 2.4); add(-16, 18, 3.4, 3.9, 2.2, 14, 1);
+    add(-3, 20, 3.9, 7.1, 3, 13, 2, 2.9); add(-5, 22.5, 7.1, 7.6, 1.6, 14, 1);
+    add(3, 13, 7.6, 10.2, 5, 12, 2, 2); add(1.5, 15, 10.2, 10.6, 4, 13, 1);
+    add(-8, -5, 0, 11.6, 3.4, 7, 6); add(17, 17.4, 0, 3.4, 2.6, 3, 1); add(-15.4, -15, 0, 3.4, 2.6, 3, 1);
+    add(-13, -8, 3.9, 6.4, 6, 13, 2, 1.7); add(-14, -8, 6.4, 6.8, 5, 13, 1);
+    // loungers along the water
+    [3.2, 5.2, -5.4, -7.4].forEach(function (x) { add(x, x + 0.75, 0.22, 0.36, -7.6, -5.9, 5); add(x, x + 0.75, 0.36, 0.95, -6, -5.86, 5); });
+    palm(-18, 0, 1.5, 10); palm(-23.5, -1, 5, 13); palm(21, 0, -3, 9); palm(26, -1, 7, 14); palm(-17.5, 0, -6, 6.5); palm(30, -3, 1, 10); palm(-29, -3, 0, 11);
+    return B;
+  }
+  // The camera's way there: [moment, distance, sideways and height (both per unit of distance), tilt].
+  var WAY = [[0, 0, 0, 0, 0], [0.27, 172, -0.03, -0.088, 0.035], [0.47, 46, -0.06, 0.15, -0.105], [0.63, 15, -0.05, 0.215, -0.19], [0.77, 1.7, 0.015, 0.25, -0.235], [0.865, 0.42, 0, 0.15, 0], [0.93, 0.21, 0, 0.075, 0], [1, 0, 0, 0, 0]];
+  var GLASS = { x: 45, y: 40, z: 165, r: 0.05, mid: 0.806 };        // the table's foot in the skyline's own units
+  // Smooth curve through the points, never overshooting.
+  function curve(k, i, s) {
+    var n = 0; while (n < k.length - 2 && s > k[n + 1][0]) n++;
+    function slope(j) { return (k[j + 1][i] - k[j][i]) / (k[j + 1][0] - k[j][0]); }
+    function tan(j) { if (j <= 0 || j >= k.length - 1) return 0; var a = slope(j - 1), b = slope(j); return a * b <= 0 ? 0 : 2 * a * b / (a + b); }
+    var h = k[n + 1][0] - k[n][0], t = clamp((s - k[n][0]) / h, 0, 1), u = 1 - t;
+    return u * u * (1 + 2 * t) * k[n][i] + t * t * (3 - 2 * t) * k[n + 1][i] + h * t * u * (u * tan(n) - t * tan(n + 1));
   }
 
   // ----- shaders -----
@@ -78,33 +101,27 @@
     'vec2 centre(ivec2 p){return vec2(uGrid.x+(float(p.x)+.5)*uGrid.z,uGrid.y-(float(p.y)+.5)*uGrid.w);}',
     'vec2 roll(vec2 p){return vec2(p.x*uRot.x+p.y*uRot.y,-p.x*uRot.y+p.y*uRot.x);}'
   ].join('\n');
-  // Pass 1: what each character cell looks at. Out: id and face, brightness, distance, kind.
-  // kinds: 1 building, 2 street, 3 water, 4 star, 5 cut-out, 6 hill
-  var RAYS = HEAD + LIB + [
-    'uniform sampler2D uBox;uniform sampler2D uProps;uniform int uN;uniform vec4 uFx;uniform vec4 uCity;out uvec4 o;',   // uFx: blur, stars, -, -; uCity: tx, lamps, hills, tower foot
-    'vec4 B(int i,int k){return texelFetch(uBox,ivec2(i,k),0);}',
-    'float hill(float x){return 58.+9.*sin(x*.021+4.2)+4.*sin(x*.067)+1.5*sin(x*.21);}',
-    // trunk height 1; lean; w: half a character, so far-off palms keep their fronds
-    'float palm(vec2 p,float lean,float w){float c=lean*.12;if(p.y<1.){float x=p.x-c*p.y*p.y;if(abs(x)<max(.017,w))return x<0.?.95:.5;}',
+  // trunk height 1; lean; w: half a character, so far-off palms keep their fronds
+  var PALM = ['float palm(vec2 p,float lean,float w){float c=lean*.12;if(p.y<1.){float x=p.x-c*p.y*p.y;if(abs(x)<max(.017,w))return x<0.?.95:.5;}',
     ' vec2 v=p-vec2(c,1.);float best=0.;for(int i=0;i<8;i++){float s=i<4?-1.:1.,j=float(i&3),L=.36-.05*j,q=v.x*s/L;if(q<0.||q>1.)continue;',
-    '  float y=(.05+.115*j)*q*2.-(.3+.03*j)*q*q+.02,e=v.y-y,t=.021*(1.-q)+.008;if(e<max(t,w)&&e>-max(t*(fract(q*13.)<.6?2.6:1.),w))best=max(best,e>-t?.92-.3*q:.5);}return best;}',
+    '  float y=(.05+.115*j)*q*2.-(.3+.03*j)*q*q+.02,e=v.y-y,t=.021*(1.-q)+.008;if(e<max(t,w)&&e>-max(t*(fract(q*13.)<.6?2.6:1.),w))best=max(best,e>-t?.92-.3*q:.5);}return best;}'].join('\n');
+  // Pass 1: what each character cell looks at. Out: id and face, brightness, distance, kind.
+  // kinds: 1 building, 2 street, 3 water, 4 star; HILLS also uses 7 a finished character, 8 one drawn on the glass
+  var RAYS = HEAD + LIB + [
+    'uniform sampler2D uBox;uniform int uN;uniform vec4 uFx;uniform vec4 uCity;out uvec4 o;',   // uFx: blur, stars, -, -; uCity: tx, lamps, -, tower foot
+    'vec4 B(int i,int k){return texelFetch(uBox,ivec2(i,k),0);}',
     'void main(){',
     ' vec2 q=roll(centre(ivec2(gl_FragCoord.xy)))/uF;float cp=uRot.z,sp=uRot.w;vec3 d=vec3(q.x,-q.y*cp+sp,cp+q.y*sp);',
     ' if(abs(d.x)<1e-6)d.x=1e-6;if(abs(d.y)<1e-6)d.y=1e-6;d.z=max(d.z,1e-4);',
-    ' float best=1e9;int hit=-1,face=0;float cg=0.,ca=0.;',
-    ' for(int i=0;i<uN;i++){vec4 p=B(i,0),r=B(i,1),m=B(i,2);',
+    ' float best=1e9;int hit=-1,face=0;',
+    ' for(int i=0;i<uN;i++){vec4 p=B(i,0),r=B(i,1);',
     '  float t0=(r.x-uCam.z)/d.z;if(t0>=best)break;',
-    '  if(m.x>2.5){if(t0<5.)continue;vec2 h=uCam.xy+d.xy*t0;if(h.x<p.x||h.x>=p.y||h.y<0.||h.y>=p.z||h2(h.x*9.,h.y*9.,1.)>(t0-5.)/9.)continue;',
-    '   float l=palm(vec2(h.x-(p.x+p.y)*.5,h.y)/r.z,r.w,.3*t0/uF*uGrid.w/r.z);if(l>0.){best=t0;hit=i;face=0;cg=1.+floor(l*11.99);ca=l;}continue;}',
-    '  if(m.x>1.5){if(t0<.3)continue;vec2 h=uCam.xy+d.xy*t0;if(h.x<p.x||h.x>=p.y||h.y<p.w||h.y>=p.z)continue;',
-    '   vec4 t=texelFetch(uProps,ivec2(m.z+(h.x-p.x)/(.6*r.w),(h.y-p.w)/r.w),0);if(t.g>.02){best=t0;hit=i;face=0;cg=t.r*255.;ca=t.g;}continue;}',
     '  float t1=(r.y-uCam.z)/d.z;int f=0;',
     '  float ta=(p.x-uCam.x)/d.x,tb=(p.y-uCam.x)/d.x;int g=1;if(ta>tb){float s=ta;ta=tb;tb=s;g=2;}if(ta>t0){t0=ta;f=g;}t1=min(t1,tb);',
     '  ta=-uCam.y/d.y;tb=(p.z-uCam.y)/d.y;if(ta>tb){float s=ta;ta=tb;tb=s;}if(ta>t0){t0=ta;f=3;}t1=min(t1,tb);',
     '  if(t0>t1||t0<.05||t0>=best)continue;best=t0;hit=i;face=f;}',
     ' o=uvec4(0);',
     ' if(hit>=0){vec4 p=B(hit,0),r=B(hit,1),m=B(hit,2);uint D=uint(min(best*64.,65000.));',
-    '  if(m.x>1.5){o=uvec4(uint(cg+.5),uint(ca*(r.x>300.?uCity.z:1.)*65535.),D,5);return;}',
     '  vec3 h=uCam+d*best;float l=.3;bool tower=m.x>.5;',
     '  if(face<3){float u=face>0?h.z-r.x:h.x-(tower?uCity.x:p.x),y=h.y-(tower?uCity.w:0.);vec2 w=vec2(u/r.z,y/r.w)+(tower?.5:0.);vec2 i=floor(w),f=w-i;',
     '   bool pane=tower?abs(f.x-.5)<.333&&abs(f.y-.5)<.244:f.x>.24&&f.x<.8&&f.y>.24&&f.y<.76;',
@@ -118,17 +135,76 @@
     '  if(g.z>-2.&&t<420.&&m<8.5){kind=2u;bool lane=m<.35&&mod(g.z,7.)<3.6,car=abs(m-3.4)<.55&&h2(g.z/3.2,g.x>uCity.x?1.:2.,0.)<.34;',
     '   l=car?.99:lane?.6:m>6.4?.3:.05;if(uCity.y>.5&&abs(m-6.7)<.5&&mod(g.z,6.)<1.6)l=1.;}',
     '  else if(g.z<=-2.&&t<400.){kind=3u;float v=h2(g.x/1.3,g.z/2.2,0.);l=v>.66?.2+.25*(v-.66):0.;}}',
-    ' if(kind==0u&&uCity.z>0.){float th=(340.-uCam.z)/d.z;vec2 h=uCam.xy+d.xy*th;float e=hill(h.x)-h.y;',
-    '  if(e>0.&&h.y>0.){kind=6u;t=th;l=e<1.3?.62:max(.05,.3-e*.012+.1*sin(h.x*.9+h.y*1.7));l*=uCity.z;}}',
     ' if(kind==0u&&uFx.y>0.&&d.y>0.){kind=4u;t=1.;vec2 s=vec2(d.x*230.,d.y*150.+7.);l=h2(s.x,s.y,0.)>.986?(.35+.6*h2(s.x,s.y,3.))*uFx.y:0.;}',
     ' o=uvec4(0u,uint(clamp(l,0.,1.)*65535.),uint(min(t*64.,65000.)),kind);}'
+  ].join('\n');
+  // The Hollywood hills: a mountainside, a mansion with a pool, a table and the
+  // glass that holds the notebook. Measured in metres from the foot of the table.
+  var HILLS = HEAD + LIB + [
+    'uniform sampler2D uBox;uniform int uN;uniform vec4 uFx;uniform vec4 uPage;out uvec4 o;',      // uFx: stars, glass, time, -; uPage: half width, half height, centre height
+    'vec4 B(int i,int k){return texelFetch(uBox,ivec2(i,k),0);}',
+    'float ss(float a,float b,float x){x=clamp((x-a)/(b-a),0.,1.);return x*x*(3.-2.*x);}',
+    'float land(vec2 p){float x=p.x,z=p.y,h=z<0.?-38.*(1.-exp(z/44.)):z*.36-ss(85.,200.,z)*60.;',
+    ' h+=(5.*sin(x*.041+z*.021+.6)+2.6*sin(x*.093-z*.05+1.)+1.1*sin(x*.21+z*.17)+.5*sin(x*.47-z*.39))*(.5+.5*ss(0.,60.,abs(z)));',
+    ' float e=max(max(-25.-x,x-27.),max(-9.4-z,z-15.));return mix(-.5,h,ss(0.,9.,e));}',
+    PALM,
+    'void put(float g,float a,float t,uint k){o=uvec4(uint(g+.5),uint(clamp(a,0.,1.)*65535.),uint(min(t*64.,65000.)),k);}',
+    'float ramp(float l){return 1.+floor(clamp(l,0.,.999)*12.);}',
+    'void main(){',
+    ' vec2 q=roll(centre(ivec2(gl_FragCoord.xy)))/uF;float cp=uRot.z,sp=uRot.w;vec3 d=vec3(q.x,-q.y*cp+sp,cp+q.y*sp),e=uCam;float unit=uGrid.w/uF;',
+    ' if(abs(d.x)<1e-6)d.x=1e-6;if(abs(d.y)<1e-6)d.y=1e-6;d.z=max(d.z,1e-4);o=uvec4(0);',
+    // the glass: what is drawn on it, and how it bends what is behind it
+    ' const float R=.05,Y0=.752,Y1=.862,W=.846;float ga=0.,gg=0.,gt=0.;bool inside=false;',
+    ' {float a=dot(d.xz,d.xz),b=dot(e.xz,d.xz),c=dot(e.xz,e.xz)-R*R,k=b*b-a*c;float n0=-b/a,cell=unit*max(n0,0.);',
+    '  if(n0>0.){float side=(e.x*d.z-e.z*d.x)/sqrt(a)/R;',                                             // -1..1 across the glass
+    '   float ym=e.y+d.y*n0;float edge=max(.07,cell*.62/R);',
+    '   if(k>0.){float t0=(-b-sqrt(k))/a,y=e.y+d.y*t0;gt=t0;if(t0>0.&&y>Y0&&y<Y1){inside=true;',
+    '     if(abs(side)>1.-edge){ga=1.;gg=10.;}else if(side>-.78&&side<-.66&&y>Y0+.02&&y<Y1-.02){ga=.85;gg=8.;}else if(side>-.6&&side<-.56&&y>Y0+.03&&y<Y1-.03){ga=.35;gg=5.;}else if(side>.7&&side<.75&&y>Y0+.05&&y<Y1-.012){ga=.45;gg=13.;}',
+    '     if(y<Y0+.008){ga=.95;gg=9.;}}',
+    '    float tr=(Y1-e.y)/d.y;if(tr>0.){vec2 h=e.xz+d.xz*tr;float m=length(h);if(abs(m-R)<max(.0014,cell*(.35+.5*abs(h.y)/m/abs(d.y)))&&abs(h.x)<R*1.03){inside=true;ga=1.;gg=10.;}}',
+    '    float tw=(W-e.y)/d.y;if(tw>0.&&ga<.5){vec2 h=e.xz+d.xz*tw;float m=length(h);if(m<R&&m>R*.95-cell*.5*abs(h.y)/m/abs(d.y)){ga=.6;gg=7.;}}',
+    '    if(abs(d.y)<.03&&ga<.9){if(abs(ym-Y1)<cell*.5&&abs(side)<1.){ga=1.;gg=10.;inside=true;}else if(abs(ym-W)<cell*.5&&abs(side)<1.){ga=.55;gg=3.;}}}',
+    '   ga*=uFx.y;',
+    '   if(ga>.02&&cell<.03){put(gg,ga,max(gt,.001),8u);return;}',
+    '   float yp=e.y-d.y*e.z/d.z,xp=e.x-d.x*e.z/d.z;if(e.z<0.&&abs(xp)<uPage.x+cell*.3&&abs(yp-uPage.z)<uPage.y+cell*.3){put(12.,1.,-e.z,7u);return;}',
+    '   if(inside&&e.y+d.y*n0<W){e+=d*n0;d.x-=side*1.15*d.z;d.y*=1.05;d=normalize(d);}}}',            // water bends the view
+    ' float best=1e9,soft=mix(.42,1.,ss(.4,5.,-uCam.z));int hit=-1,face=0;',            // close to the glass, what is behind it dims
+    ' for(int i=0;i<uN;i++){vec4 p=B(i,0),r=B(i,1),m=B(i,2);float t0=(r.x-e.z)/d.z;if(t0>=best)continue;',
+    '  if(m.x>2.5){if(t0<.5)continue;vec2 h=e.xy+d.xy*t0;h.y-=p.w;if(h.x<p.x||h.x>=p.y||h.y<0.||h.y>=p.z)continue;',
+    '   float l=palm(vec2(h.x-(p.x+p.y)*.5,h.y)/r.z,r.w,.3*t0*unit/r.z);if(l>0.){best=t0;hit=-2;put(ramp(l),l*max(.4,exp(-t0/220.)),t0,7u);}continue;}',
+    '  float t1=(r.y-e.z)/d.z;int f=0;if(d.z<0.){float s=t0;t0=t1;t1=s;}float ta=(p.x-e.x)/d.x,tb=(p.y-e.x)/d.x;int g=1;if(ta>tb){float s=ta;ta=tb;tb=s;g=2;}if(ta>t0){t0=ta;f=g;}t1=min(t1,tb);',
+    '  ta=(p.w-e.y)/d.y;tb=(p.z-e.y)/d.y;g=4;if(ta>tb){float s=ta;ta=tb;tb=s;g=3;}if(ta>t0){t0=ta;f=g;}t1=min(t1,tb);if(t0>t1||t0<.002||t0>=best)continue;best=t0;hit=i;face=f;}',
+    // table: a round stone top on one leg
+    ' {float t=(.75-e.y)/d.y;if(t>0.&&t<best){vec2 h=e.xz+d.xz*t;float m=length(h);if(m<.46){best=t;hit=-3;float g=exp(-max(0.,m-.05)*9.),v=h2(h.x*70.,h.y*36.,2.);float l=.16+.62*g*uFx.y+(v>.8?.12:0.);if(m>.446-unit*t*.6*abs(h.y)/m/abs(d.y))l=.9;if(m<.052)l=.75;put(ramp(l),.2+.8*l,t,7u);}}',
+    '  float a=dot(d.xz,d.xz),b=dot(e.xz,d.xz);vec2 rr=vec2(.46,.045);for(int j=0;j<2;j++){float c=dot(e.xz,e.xz)-rr[j]*rr[j],k=b*b-a*c;if(k<=0.)continue;t=(-b-sqrt(k))/a;float y=e.y+d.y*t;if(t<=0.||t>=best)continue;if(j==0?(y>.7&&y<.75):(y>0.&&y<.7)){best=t;hit=-3;float l=j==0?.85:.6;put(ramp(l),l,t,7u);}}}',
+    ' if(hit>=0){vec4 p=B(hit,0),r=B(hit,1),m=B(hit,2);vec3 h=e+d*best;float l=.3,u=face==1||face==2?h.z:h.x;int M=int(r.z+.5);',
+    '  if(M==4&&face==3){float w=sin(h.x*1.9+2.*sin(h.z*1.7+uFx.z*1.3)+uFx.z)*sin(h.z*4.3-uFx.z*1.7+sin(h.x*.9));float n=h2(h.x*3.,h.z*7.,floor(uFx.z*3.));',
+    '   l=.5+.28*w+(n>.93?.35:0.);float rim=min(min(h.x-p.x,p.y-h.x),min(h.z-r.x,r.y-h.z));if(rim<.16)l=.98;put(l>.9?12.:l>.7?10.:l>.55?9.:l>.4?7.:4.,(.3+.7*l)*max(.55,exp(-best/200.)),best,7u);return;}',
+    '  if(M==2){float b=(u-(face==0?p.x:r.x))/r.w,f=fract(b),y=(h.y-p.w)/(p.z-p.w);float v=h2(floor(b),m.y,4.);',
+    '   if(face<3){l=v<.14?.2:.7+.2*v+.12*y;if(abs(f-.5)<.12&&y>.72&&y<.86&&v>.45)l=.99;if(y<.24&&v>.3&&f>.2&&f<.8)l=.2;if(v>.82&&f>.3&&f<.42&&y<.55)l=.12;if(f<.05||f>.95||y>.965)l=.08;}else l=.4;}',
+    '  else if(M==3){l=face==3?(fract(h.z*2.2)<.14?.1:.24+.12*h2(h.x*.6,h.z*2.2,1.)):.34;if(face==3){float g=max(0.,1.-length(h.xz)/1.6);l+=.12*g;}}',
+    '  else if(M==5){l=face==3?.95:.5;}',
+    '  else if(M==6){float c=h2(floor(u*1.3+floor(h.y*2.)*.5),h.y*2.,6.);l=.22+.34*c;}',
+    '  else{l=face==3?.78:face==0?.74:face==4?.5:.4;if(face==0&&p.z-h.y<.12)l=.98;}',
+    '  o=uvec4(uint(m.y*4.)+uint(min(face,3)),uint(clamp(l*soft,0.,1.)*65535.),uint(min(best*64.,65000.)),1);}',
+    // the mountainside
+    ' if(d.z>0.){float t=max(.5,hit==-1?0.:0.),far=min(best,430.);t=max(t,best<40.?best:1.);bool on=false;float dt=0.;',
+    '  if(best>=40.||hit==-1)for(int i=0;i<84;i++){vec3 h=e+d*t;float g=h.y-land(h.xz);if(g<.02*t*.2){on=true;break;}dt=max(g*.55,.25+t*.004);t+=dt;if(t>far)break;}',
+    '  if(on&&t<far){vec3 h=e+d*t;float a=land(h.xz),sl=land(h.xz+vec2(1.6,0.))-a,sz=land(h.xz+vec2(0.,1.6))-a;float l=clamp(.17-sl*.16+sz*.03,.03,.42),fine=t<45.?3.:1.,v=h2(h.x*.8*fine,h.z*.45*fine,0.);if(v>.72)l+=.13;else if(v<.25)l*=.4;',
+    '   float n=h2(h.x*.16,h.z*.1,8.);bool lamp=n>.965&&fract(h.x*.16)<.3&&fract(h.z*.1)<.4&&abs(h.x)>34.;if(lamp)l=1.4;',
+    '   float pool=exp(-max(0.,length(h.xz-vec2(1.,2.))-24.)*.09);l+=.12*pool;put(lamp?12.:ramp(l),lamp?.9:(.1+.95*l)*max(.4,exp(-t/300.)),t,7u);best=t;hit=-4;}}',
+    ' if(hit==-1){vec2 m=vec2(d.x/d.z+.17,d.y/d.z-.2-uRot.w*0.);float r=length(m)/.034;',
+    '  if(d.y<0.&&e.y+d.y*200.<-39.){float t=(-39.-e.y)/d.y;vec3 h=e+d*t;float v=h2(h.x/1.3,h.z/2.2,0.);if(v>.66)put(3.,(.2+.25*(v-.66))*max(.1,exp(-t/90.)),t,7u);}',
+    '  else if(r<1.&&d.z>0.){float c=h2(m.x*150.,m.y*150.,3.);float l=.95-.3*ss(.55,1.,r)-(c>.7?.25:0.);put(ramp(l),l*uFx.x,900.,7u);}',
+    '  else if(d.y>0.){vec2 s=vec2(d.x*230.,d.y*150.+7.);float k=h2(s.x,s.y,0.);if(k>.984){float l=.35+.6*h2(s.x,s.y,3.);put(l>.7?9.:1.,l*uFx.x,900.,7u);}}}',
+    '}'
   ].join('\n');
   // Pass 2: which character each cell shows, and how bright.
   var CELLS = HEAD + LIB + [
     'uniform usampler2D uHit;uniform sampler2D uSky;uniform vec4 uMix;uniform vec4 uFlat;uniform float uUnit;out vec4 o;',  // uMix: dissolve, blur, water, flat skyline's distance; uFlat: left, right, columns, rows
     'float ease(float x){x=clamp(x,0.,1.);return x*x*x*(10.+x*(6.*x-15.));}',
     'uvec4 H(ivec2 p){return texelFetch(uHit,clamp(p,ivec2(0),textureSize(uHit,0)-1),0);}',
-    'void main(){ivec2 p=ivec2(gl_FragCoord.xy);float g=0.,a=0.;',
+    'void main(){ivec2 p=ivec2(gl_FragCoord.xy);float g=0.,a=0.,over=0.;',
     ' if(uMix.w>0.){vec2 q=roll(centre(p))*uMix.w/uUnit/150.;vec2 u=vec2(uCam.x+q.x,uCam.y-q.y);ivec2 s=ivec2(floor(u/vec2(.6,1.)));',
     '  if(s.x>=0&&s.y>=0&&float(s.x)<uFlat.z&&float(s.y)<uFlat.w){vec4 t=texelFetch(uSky,s,0);bool side=u.x<uFlat.x||u.x>uFlat.y;',
     '   if(t.g>0.&&(side||h2(float(s.x),float(s.y),0.)>uMix.x)){float b=t.g*(side?1.-ease(uMix.y*2.5):1.);if(b>.02){g=t.r*255.;a=b;}}}}',
@@ -136,13 +212,12 @@
     '  if(k==1u){float fog=max(.24,exp(-D/250.));g=1.+floor(min(l,.999)*12.);if(uMix.y*clamp(42./D,0.,1.)>.4&&(h.x&3u)<3u)g=l>.42?13.:l>.2?5.:1.;a=(.24+.86*l)*fog;',
     '   uvec4 L=H(p-ivec2(1,0)),R=H(p+ivec2(1,0));float LD=L.w==1u?float(L.z)/64.:1e9;',
     '   if((L.w!=1u||(L.x>>2)!=(h.x>>2))&&D<LD-1.){g=13.;a=fog;}else if(R.w==1u&&R.x!=h.x&&(R.x>>2)==(h.x>>2)){g=13.;a=.95*fog;}}',
-    '  else if(k==5u){g=float(h.x);a=l*max(.35,exp(-D/200.))*(1.-.7*uMix.y);}',
+    '  else if(k>=7u){g=float(h.x);a=l;over=k==8u?1.:0.;}',
     '  else if(l>.02){float fog=max(.12,exp(-D/90.));',
     '   if(k==2u){g=l>.9?16.:l>.5?13.:1.;a=(l*.95+.05)*fog*1.3;}',
     '   else if(k==3u){g=(p.y&1)==1?4.:3.;a=l*uMix.z*fog;}',
-    '   else if(k==4u){g=l>.7?9.:1.;a=l;}',
-    '   else if(k==6u){g=1.+floor(min(l,.999)*12.);a=l*.6;}}}',
-    ' o=vec4(g/255.,clamp(a,0.,1.),0,1);}'
+    '   else if(k==4u){g=l>.7?9.:1.;a=l;}}}',
+    ' o=vec4(g/255.,clamp(a,0.,1.),over,1);}'
   ].join('\n');
   // Pass 3: the characters themselves, and the window with the notebook behind it.
   var PAINT = HEAD + [
@@ -153,7 +228,7 @@
     ' if(n>.5){vec2 z=vec2(textureSize(uAtlas,0));vec2 at=vec2((n-1.)*(uGlyph.x+2.)+1.+f.x*uGrid.z*uSize.z,uGlyph.y-f.y*uGrid.w*uSize.z);a=texture(uAtlas,at/z).a*k.g;}',
     ' o=vec4(fg*a,1.);',
     ' if(uGlow.x>0.){vec2 d=abs(p-uPane.xy-uPane.zw*.5)-uPane.zw*.5;float e=max(d.x,d.y),t=clamp(uPane.z*.009,1.,10.);',
-    '  if(e<0.)o=uGlow.x<1.?vec4(mix(o.rgb,lamp,uGlow.x),1.):vec4(lamp*uGlow.y,uGlow.y);',
+    '  if(e<0.)o=uGlow.x<1.?vec4(mix(o.rgb,lamp,uGlow.x),1.):mix(vec4(lamp*uGlow.y,uGlow.y),vec4(fg,1.),a*k.b);',
     '  else if(e<t)o=vec4(mix(o.rgb,fg,uGlow.z*uGlow.x),1.);}}'
   ].join('\n');
 
@@ -182,11 +257,10 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       return t;
     }
-    G = { rays: program(RAYS), cells: program(CELLS), paint: program(PAINT), box: tex(), props: tex(), sky: tex(), atlas: tex(true), hit: tex(), out: tex(), f1: gl.createFramebuffer(), f2: gl.createFramebuffer() };
-    if (!G.rays || !G.cells || !G.paint) { gl = null; return false; }
+    G = { rays: program(RAYS), hills: program(HILLS), cells: program(CELLS), paint: program(PAINT), box: tex(), sky: tex(), atlas: tex(true), hit: tex(), out: tex(), f1: gl.createFramebuffer(), f2: gl.createFramebuffer() };
+    if (!G.rays || !G.hills || !G.cells || !G.paint) { gl = null; return false; }
     gl.bindVertexArray(gl.createVertexArray());
     gl.bindTexture(gl.TEXTURE_2D, G.box); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, MAXBOX, 3, 0, gl.RGBA, gl.FLOAT, null);
-    sheet(G.props, S.props());
     return true;
   }
   // A character grid as a texture: glyph number and brightness.
@@ -204,6 +278,12 @@
     var ww = 2.4 * Math.sqrt(L.w / L.h), wh = ww * L.h / L.w, f = D0 * L.fs;
     M = { cols: Math.ceil((L.w - L.x0) / L.cw) + 1 - c0, rows: Math.ceil(L.base / L.fs) + 2 - r0, gx: L.x0 + c0 * L.cw, gy: L.base - r0 * L.fs, f: f, ww: ww, wh: wh, end: f * ww / L.w,
       ty: 25 + wh * 2.05 * Math.round(221 / (wh * 2.05)), x: (L.from + L.cols / 2) * 0.6, lens: L.base - 9.4 * L.fs, boxes: build(name, ww, wh), data: new Float32Array(MAXBOX * 12) };
+    if (C.hills) {
+      M.ww = Math.min(GLASS.r * 1.5, 0.08 * L.w / L.h); M.wh = M.ww * L.h / L.w; M.end = f * M.ww / L.w;
+      M.way = WAY.map(function (p) { return p.slice(); });
+      var far = GLASS.z + D0; M.way[0] = [0, far, (M.x - GLASS.x) / far, (9.4 - GLASS.y - GLASS.mid) / far, 0]; M.way[M.way.length - 1][1] = M.end;
+      M.way.forEach(function (p) { p[1] = Math.log(Math.max(p[1], M.end)); });
+    }
     cv.width = Math.round(L.w * L.dpr); cv.height = Math.round(L.h * L.dpr);
     cv.style.width = L.w + 'px'; cv.style.height = L.h + 'px';
     sheet(G.sky, sky);
@@ -227,9 +307,9 @@
   function boxes(cam) {
     var n = 0, d = M.data, reach = 1.35 * Math.max(M.gx + L.w, L.w / 2) / M.f;
     M.boxes.forEach(function (b) {
-      if (b.e <= cam.z + 0.2 || n >= MAXBOX) return;
-      if (Math.max(b.a - cam.x, cam.x - b.b) > (b.e - cam.z) * reach + 4) return;      // off to the side
-      d.set([b.a, b.b, b.h, b.y0], n * 4); d.set([b.z, b.e, b.fw, b.kind === 2 ? b.k : b.fh], (MAXBOX + n) * 4); d.set([b.kind, b.id, b.col, 0], (MAXBOX * 2 + n) * 4); n++;
+      if ((b.e <= cam.z + 0.2 && !C.hills) || n >= MAXBOX) return;
+      if (!C.hills && Math.max(b.a - cam.x, cam.x - b.b) > (b.e - cam.z) * reach + 4) return;      // off to the side
+      d.set([b.a, b.b, b.h, b.y0], n * 4); d.set([b.z, b.e, b.fw, b.fh], (MAXBOX + n) * 4); d.set([b.kind, b.id, 0, 0], (MAXBOX * 2 + n) * 4); n++;
     });
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.box); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAXBOX, 3, gl.RGBA, gl.FLOAT, d);
     return n;
@@ -237,6 +317,7 @@
 
   // One moment of the flight. s = 0 is the skyline, 1 is the open notebook.
   function draw(s) {
+    if (C.hills) return drawHills(s);
     var A = ease(s / 0.5), P = ease((s - 0.7) / 0.3), tx = C.tx;
     var d = mix(D0 + TZ, FAR, 1 - Math.pow(1 - A, 1.35)); if (P > 0) d = M.end + (d - M.end) * Math.pow(1 - P, 1.6);
     var go = Math.min(1, 1 - (mix(D0 + TZ, FAR, 1 - Math.pow(1 - A, 1.35)) - FAR) / (D0 + TZ - FAR));
@@ -253,26 +334,47 @@
     var n = boxes(cam), u;
     gl.viewport(0, 0, M.cols, M.rows);
     gl.bindFramebuffer(gl.FRAMEBUFFER, G.f1);
-    u = use(G.rays, { uBox: G.box, uProps: G.props }); common(u);
-    gl.uniform1i(u.uN, solid > 0 ? n : 0); gl.uniform4f(u.uFx, blur, ease(k * 3), 0, 0); gl.uniform4f(u.uCity, tx, C.lamps ? 1 : 0, C.hills ? ease((go - 0.3) / 0.25) : 0, 25);
+    u = use(G.rays, { uBox: G.box }); common(u);
+    gl.uniform1i(u.uN, solid > 0 ? n : 0); gl.uniform4f(u.uFx, blur, ease(k * 3), 0, 0); gl.uniform4f(u.uCity, tx, C.lamps ? 1 : 0, 0, 25);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, G.f2);
     u = use(G.cells, { uHit: G.hit, uSky: G.sky }); common(u);
     gl.uniform4f(u.uMix, solid, blur, 1 - ease(go * 3), -cam.z > C.cut ? -cam.z : 0); gl.uniform4f(u.uFlat, C.flat[0], C.flat[1], S.C, S.R); gl.uniform1f(u.uUnit, L.fs);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
-    u = use(G.paint, { uCells: G.out, uAtlas: G.atlas });
-    // the lit window, with the real page scaled to sit exactly inside it
-    var sc = M.f / d, w = M.ww * sc, h = M.wh * sc, px = L.w / 2 + (tx - cam.x) * sc - w / 2, py = lens + (cam.y - M.ty) * sc - h / 2;
-    var vis = pitch < 0.0005 ? ease((s - 0.64) / 0.07) : 0;
-    gl.uniform4f(u.uGrid, M.gx, M.gy, L.cw, L.fs); gl.uniform4f(u.uSize, L.w, cv.height / L.dpr, L.dpr, 0); gl.uniform2f(u.uGlyph, M.gw, M.gh);
-    gl.uniform4f(u.uPane, px, py, w, h); gl.uniform4f(u.uGlow, vis, 1 - ease((w / L.w - 0.07) / 0.34), 1 - ease((s - 0.95) / 0.05), 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    ws.style.transform = 'translate(' + px + 'px,' + py + 'px) scale(' + w / L.w + ')';
+    var sc = M.f / d;
+    paint(L.w / 2 + (tx - cam.x) * sc, lens + (cam.y - M.ty) * sc, sc, pitch < 0.0005 ? ease((s - 0.64) / 0.07) : 0, s);
     // the floor counter beside the tower
     var no = ease((s - 0.5) / 0.08) * (1 - ease((s - 0.69) / 0.05));
     floor.style.opacity = no * 0.9;
     if (no > 0) { floor.firstChild.textContent = Math.max(1, Math.round(1 + k * 103)); floor.style.transform = 'translate(' + Math.min(L.w - 96, L.w / 2 + (tx + 12 - cam.x) * M.f / d + 20) + 'px,' + (L.h / 2 - 46) + 'px)'; }
+  }
+
+  // Last pass: the characters, and the real page scaled to sit exactly in its place.
+  function paint(x, y, sc, vis, s) {
+    var w = M.ww * sc, h = M.wh * sc, px = x - w / 2, py = y - h / 2, u;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
+    u = use(G.paint, { uCells: G.out, uAtlas: G.atlas });
+    gl.uniform4f(u.uGrid, M.gx, M.gy, L.cw, L.fs); gl.uniform4f(u.uSize, L.w, cv.height / L.dpr, L.dpr, 0); gl.uniform2f(u.uGlyph, M.gw, M.gh);
+    gl.uniform4f(u.uPane, px, py, w, h); gl.uniform4f(u.uGlow, vis, 1 - ease(C.hills ? (s - 0.892) / 0.05 : (w / L.w - 0.07) / 0.34), 1 - ease((s - 0.95) / 0.05), 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    ws.style.transform = 'translate(' + px + 'px,' + py + 'px) scale(' + w / L.w + ')';
+  }
+
+  // Los Angeles: over the sign, up to the house, down to the glass by the pool.
+  function drawHills(s) {
+    var d = Math.exp(curve(M.way, 1, s)), x = curve(M.way, 2, s) * d, y = curve(M.way, 3, s) * d, pitch = curve(M.way, 4, s), roll = 0.05 * Math.sin(clamp(s / 0.6, 0, 1) * Math.PI * 2);
+    var lens = mix(M.lens, L.h / 2, ease(s / 0.3)), grid = [M.gx - L.w / 2, M.gy - lens, L.cw, L.fs], rot = [Math.cos(roll), Math.sin(roll), Math.cos(pitch), Math.sin(pitch)], u;
+    function common(u, a, b, c) { gl.uniform4fv(u.uGrid, grid); gl.uniform3f(u.uCam, a, b, c); gl.uniform4fv(u.uRot, rot); if (u.uF) gl.uniform1f(u.uF, M.f); }
+    var n = boxes({ x: x, y: y, z: -d });
+    gl.viewport(0, 0, M.cols, M.rows); gl.bindFramebuffer(gl.FRAMEBUFFER, G.f1);
+    u = use(G.hills, { uBox: G.box }); common(u, x, y + GLASS.mid, -d);
+    gl.uniform1i(u.uN, n); gl.uniform4f(u.uFx, ease((s - 0.08) / 0.2), 1 - ease((s - 0.9) / 0.09), s * 5, 0); gl.uniform4f(u.uPage, M.ww / 2, M.wh / 2, GLASS.mid, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, G.f2);
+    u = use(G.cells, { uHit: G.hit, uSky: G.sky }); var fz = GLASS.z - d; common(u, GLASS.x + x, GLASS.y + GLASS.mid + y, fz);
+    gl.uniform4f(u.uMix, ease((s - 0.03) / 0.14), 0, 1, -fz > C.cut ? -fz : 0); gl.uniform4f(u.uFlat, C.flat[0], C.flat[1], S.C, S.R); gl.uniform1f(u.uUnit, L.fs);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    var sc = M.f / d; paint(L.w / 2 - x * sc, lens + y * sc, sc, s > 0.5 && Math.abs(pitch) < 0.0005 ? ease((s - 0.866) / 0.025) : 0, s);
+    floor.style.opacity = 0;
   }
 
   // ----- playing it -----
@@ -287,12 +389,12 @@
     }
     if (gl.isContextLost() || (run.n === 12 && run.sum > 1100)) return finish();                 // hopelessly slow: straight there
     if (run.back) {
-      var s = run.from * (1 - run.t / (OUT * run.from));
+      var s = run.from * (1 - run.t / ((C.secs ? C.secs[1] : OUT) * run.from));
       if (s > 0) { run.s = s; draw(s); return; }
       if (!run.landed) { run.landed = true; draw(0); cv.classList.add('out'); reveal(); run.end = run.t + FADE; }
       if (run.t > run.end) finish();
     } else {
-      run.s = run.t / IN;
+      run.s = run.t / (C.secs ? C.secs[0] : IN);
       if (run.s >= 1) finish(); else draw(run.s);
     }
   }
