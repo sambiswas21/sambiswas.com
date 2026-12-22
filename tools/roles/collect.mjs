@@ -152,6 +152,7 @@ async function uber() {
   for (let page = 0; page < 4; page++) {
     const d = await json('https://www.uber.com/api/loadSearchJobsResults?localeCode=en', { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': 'x' }, body: JSON.stringify({ params: { query: 'intern', location: [{ country: 'USA' }] }, limit: 50, page }) });
     const res = (d && d.data && d.data.results) || [];
+    if (!d) log('uber: no answer');
     for (const j of res) {
       const places = (j.allLocations || [j.location]).filter(Boolean).map(l => [l.city, l.region, l.countryName].filter(Boolean).join(', '));
       offer('uber', 'Uber', j.title, places, `https://www.uber.com/global/en/careers/list/${j.id}/`, ms(j.creationDate), false);
@@ -190,11 +191,27 @@ async function sweep(id, covered) {
 // ----- one list, links checked -----
 const DEAD = /no longer (available|accepting|open|active)|position (has been )?(filled|closed)|job (posting )?(is )?(closed|expired|not found)|this job (has|is) (expired|closed)|page (you|you're) looking for|404 not found|posting (has )?(closed|expired)/i;
 const TRUSTED = new Set(['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'workday']);   // the board itself just listed it as open
+// A Workday page is drawn by script, so ask Workday's own data for the posting.
+function workdayApi(u) {
+  const m = /^https:\/\/(([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com)\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/]+)(\/job\/.+?)(?:[?#].*)?$/.exec(u);
+  return m && `https://${m[1]}/wday/cxs/${m[2]}/${m[3]}${m[4]}`;
+}
 async function alive(x) {
+  const wd = workdayApi(x.url);
+  if (wd) {
+    const r = await get(wd, { timeout: 20000 });
+    if (!r) return TRUSTED.has(x.src);
+    if (!r.ok) return false;
+    const d = await r.json().catch(() => null);
+    return !!(d && d.jobPostingInfo && d.jobPostingInfo.canApply !== false);
+  }
   const r = await get(x.url, { headers: { accept: 'text/html' }, timeout: 20000 });
-  if (!r) return TRUSTED.has(x.src);              // the board says open; a slow page is not a closed job
+  // Sites that turn robots away (403, 429, no answer) say nothing about the
+  // job: keep it only if a board or Simplify's own daily check lists it open.
+  const vouched = TRUSTED.has(x.src) || x.src === 'simplify';
+  if (!r) return vouched;
   if (r.status === 404 || r.status === 410) return false;
-  if (!r.ok) return TRUSTED.has(x.src) && r.status === 403;   // some boards block robots but the job is listed
+  if (!r.ok) return vouched && (r.status === 403 || r.status === 429 || r.status === 401);
   const final = r.url || x.url;
   if (/[?&](error|gh_err)=|\/(search|jobs)\/?(\?|$)/i.test(final) && final !== x.url && !TRUSTED.has(x.src)) return false;   // sent back to a job search page
   const body = (await r.text().catch(() => '')).slice(0, 400000);

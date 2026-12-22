@@ -14,7 +14,7 @@ export const FAMILIES = [
 ];
 
 // Titles that look close but are not this kind of job, or not for an undergrad.
-const NOT = /software|developer|\bengineer(ing)?\b|scientist|(?<!market )research(er)?\b(?! analyst)|hardware|mechanical|electrical|civil|chemical|structural|geospatial|environmental|nurs(e|ing)|clinical|pharm|laborator|\baudit|\btax\b|legal|paralegal|warehouse|driver|technician|teacher|graphic|ux\b|ui\b|designer|\bmba\b|ph\.?d|doctoral|master'?s|\bgraduate\b|\bgrad\b|\bjd\b|law clerk|medical|veterinar|construction|manufacturing engineer|machinist|welder/i;
+const NOT = /internship program|early (careers?|talent) program|\bsr\.?\s|\bsenior\b|career growth|talent (management|acquisition)|recruit|drug|analytical development|substance|biolog|chemistry|software|developer|\bengineer(ing)?\b|scientist|(?<!market )research(er)?\b(?! analyst)|hardware|mechanical|electrical|civil|chemical|structural|geospatial|environmental|nurs(e|ing)|clinical|pharm|laborator|\baudit|\btax\b|legal|paralegal|warehouse|driver|technician|teacher|graphic|ux\b|ui\b|designer|\bmba\b|ph\.?d|doctoral|master'?s|\bgraduate\b|\bgrad\b|\bjd\b|law clerk|medical|veterinar|construction|manufacturing engineer|machinist|welder/i;
 
 const INTERN = /\bintern(ship)?s?\b|summer (analyst|associate|internship|intern)/i;
 
