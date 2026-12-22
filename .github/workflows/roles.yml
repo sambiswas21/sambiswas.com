@@ -1,0 +1,37 @@
+# Once a day: collect Summer 2027 internships for the "apply" view in the
+# New York notebook (tools/roles/collect.mjs) and hand them to the notes server.
+name: roles
+on:
+  schedule:
+    - cron: '0 14 * * *'        # 6am Pacific (7am in summer)
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: 'Keep the list as a run file for one day (for checking)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  id-token: write               # GitHub's signed identity token, which the notes server checks
+  actions: write                # to keep this daily schedule switched on
+concurrency: roles
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: tools/roles }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tools/roles/collect.mjs
+        env:
+          ROLES_OUT: ${{ inputs.keep && 'roles.json' || '' }}
+      - if: ${{ inputs.keep }}
+        uses: actions/upload-artifact@v4
+        with: { name: roles, path: roles.json, retention-days: 1 }
+      # GitHub pauses daily schedules in repositories with no activity for 60
+      # days; switching the workflow on again each run keeps it going.
+      - if: always()
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/roles.yml/enable" || true
+        env: { GH_TOKEN: '${{ github.token }}' }
