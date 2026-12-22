@@ -1582,13 +1582,14 @@
     book.classList.remove('contacts'); book.classList.remove('cal'); cSwitch.textContent = name === 'ny' ? 'contacts' : 'calendar';
     var got = await load(name); pages = got.pages; extra = got.extra;
     page = pages.length - 1; noteLoad(name);
-    if (window.siteDoor) window.siteDoor.enter();
+    if (window.siteDoor) window.siteDoor.enter(placeRails);
     lock.hidden = true; book.hidden = false; showPage(); placeRails(); newsOn(name); input.focus();
     touch(); clearInterval(idleTimer); idleTimer = setInterval(checkIdle, 10000);
     syncIn(name);
   }
 
   function show(name, btn) {
+    if (window.siteDoor) window.siteDoor.finish();
     opener = btn; current = name;
     ws.hidden = false; document.body.style.overflow = 'hidden';
     pass.value = '';
@@ -1600,6 +1601,7 @@
   function hide() {
     // Closing locks everything again: the key and the notes are dropped from
     // memory, so every city click asks for the password afresh.
+    var was = current, inside = !book.hidden;
     clearInterval(idleTimer); flush();
     clearInterval(cTimer); contactsOn = false; companies = []; lastRows = ''; cpage = 0; cTable.textContent = ''; book.classList.remove('contacts');
     calOn = false; calGrid.textContent = ''; book.classList.remove('cal'); classesEl.hidden = true;
@@ -1610,10 +1612,13 @@
     heldPw = null; touchBtn.hidden = true; busy = false; fromCal = false;
     askOn = false; asking = false; chat = null; me = null; chatName = null; chatEl.textContent = ''; book.classList.remove('ask'); askBtn.textContent = 'ask'; newChat.hidden = true; carryBtn.hidden = true;
     key = null; tok = null; items = []; pages = []; extra = {}; page = 0; current = null; list.textContent = ''; input.value = '';
-    book.hidden = true;
-    ws.hidden = true; document.body.style.overflow = ''; pass.value = '';
-    if (window.siteDoor) window.siteDoor.close();
-    if (opener) opener.focus();
+    document.body.style.overflow = ''; pass.value = '';
+    // From an open notebook the now empty page flies back out (door.js); it is
+    // only a picture by then, and nothing in it can be used.
+    function gone() { ws.inert = false; book.hidden = true; ws.hidden = true; }
+    ws.inert = true;
+    if (!(inside && window.siteDoor && window.siteDoor.leave(was, gone))) { gone(); if (window.siteDoor) window.siteDoor.close(); }
+    if (opener) opener.focus({ preventScroll: true });
   }
 
   // Opened from the home screen: go straight to the three cities.

@@ -2,7 +2,8 @@
 // characters flow into that city's skyline (skylines.js) behind the lock
 // screen. The password field takes typing from the first moment; unlocking or
 // closing part-way simply cuts the animation short.
-// workspace.js calls siteDoor.open(city), .enter() on unlock and .close().
+// workspace.js calls siteDoor.open(city), .enter() on unlock, .close() from
+// the lock screen and .leave(city) from an open notebook.
 (function () {
   var pre = document.getElementById('sculpture'), ws = document.getElementById('ws'), pass = document.getElementById('wsPass'),
       hero = document.getElementById('top'), S = window.siteSkylines;
@@ -21,13 +22,17 @@
   function ease(x) { x = clamp(x, 0, 1); return x * x * x * (10 + x * (6 * x - 15)); }
   function jump(y) { window.scrollTo({ top: y, behavior: 'instant' }); }
 
-  function layout() {
-    var w = window.innerWidth, h = window.innerHeight, phone = w < 700;
+  function geometry(city) {
+    var w =window.innerWidth, h = window.innerHeight, phone = w < 700;
     var cols = phone ? PHONE_COLS : S.C, from = phone ? PHONE_FROM[city] : 0;
     var fs = phone ? w * 0.96 / (cols * 0.6) : Math.min(w * 0.885 / (cols * 0.6), h * 0.56 / S.R);
     var base = Math.round(h * (phone ? 0.36 : 0.605));     // the waterline; higher on phones, clear of the keyboard
-    L = { w: w, h: h, dpr: Math.min(2, window.devicePixelRatio || 1), cols: cols, from: from, fs: fs, cw: fs * 0.6, x0: (w - cols * fs * 0.6) / 2, base: base };
-    cv.width = Math.round(w * L.dpr); cv.height = Math.round(h * L.dpr);
+    return { w: w, h: h, dpr: Math.min(2, window.devicePixelRatio || 1), cols: cols, from: from, fs: fs, cw: fs * 0.6, x0: (w - cols * fs * 0.6) / 2, base: base };
+  }
+  function layout() {
+    L = geometry(city);
+    var phone = L.w < 700, fs = L.fs, base = L.base;
+    cv.width = Math.round(L.w * L.dpr); cv.height = Math.round(L.h * L.dpr);
     ws.style.setProperty('--door-top', Math.round(base + fs * 10 + (phone ? 6 : 22)) + 'px');
     // every character drawn once, then stamped: far cheaper than drawing text thousands of times a frame
     var cell = Math.ceil(fs * L.dpr * 1.5), a = document.createElement('canvas');
@@ -185,11 +190,25 @@
     P = baked = null;
   }
 
+  function scene(name) { return scenes[name] || (scenes[name] = S[name]()); }
+  function canFly() { return window.siteFlight && !(still && still.matches) && window.innerHeight >= 560; }
+  // The password field stays for a moment and fades, instead of vanishing.
+  function fadeCard() {
+    var form = document.getElementById('wsForm'), b = form.getBoundingClientRect(), c = form.cloneNode(true), w = document.createElement('div');
+    if (!b.width) return;
+    c.querySelectorAll('[id]').forEach(function (e) { e.removeAttribute('id'); }); c.removeAttribute('id');
+    w.className = 'ws door-card'; w.inert = true; w.setAttribute('aria-hidden', 'true');
+    w.style.cssText = 'left:' + b.left + 'px;top:' + b.top + 'px;width:' + b.width + 'px;opacity:' + (ws.style.opacity || 1);
+    c.style.width = '100%'; w.appendChild(c); document.body.appendChild(w);
+    requestAnimationFrame(function () { requestAnimationFrame(function () { w.style.opacity = 0; }); });
+    setTimeout(function () { w.remove(); }, 500);
+  }
+
   window.siteDoor = {
     open: function (name) {
       if (cv) { restore(); cv.remove(); cv = null; }
       if (!S[name] || window.innerHeight < 560) return;     // too short to fit a city and the field
-      city = name; sky = scenes[name] || (scenes[name] = S[name]());
+      city = name; sky = scene(name);
       calm = !!(still && still.matches);
       cv = document.createElement('canvas'); cv.className = 'door'; cv.setAttribute('aria-hidden', 'true'); cx = cv.getContext('2d');
       document.body.appendChild(cv);
@@ -199,15 +218,27 @@
       pre.style.animation = 'none';
       ws.classList.remove('door-in'); ws.classList.add('at-door'); ws.style.opacity = 0;
       window.addEventListener('resize', onResize);
+      if (canFly()) window.siteFlight.warm(name, sky, L);
       t0 = last = performance.now(); raf = requestAnimationFrame(tick);
     },
-    // Unlocked: the notebook's black page fades in over the city.
-    enter: function () {
+    // Unlocked: fly into the notebook (flight.js) or, where that can't play, let
+    // its black page fade in over the city. done runs once the page is in place.
+    enter: function (done) {
       if (!cv) return;
-      var c = cv; cv = null;
-      ws.classList.add('door-in'); restore();
+      var c = cv, flies = canFly(); cv = null;
+      if (flies) fadeCard();
+      restore();
+      flies = flies && window.siteFlight.start({ name: city, sky: sky, geo: L, done: done });
+      if (flies) { c.classList.add('over'); requestAnimationFrame(function () { c.classList.add('out'); }); }   // the same skyline lies under it
+      else ws.classList.add('door-in');
       setTimeout(function () { c.remove(); ws.classList.remove('door-in'); }, 420);
     },
+    // Back from the notebook: the flight in reverse. False if it can't play.
+    leave: function (name, done) {
+      return !!(S[name] && canFly() && window.siteFlight.start({ name: name, sky: scene(name), geo: geometry(name), back: true, done: done }));
+    },
+    // Cut any flight short.
+    finish: function () { if (window.siteFlight) window.siteFlight.finish(); },
     // Closed: back to where the page was, the city fading away over it.
     close: function () {
       if (!cv) return;
