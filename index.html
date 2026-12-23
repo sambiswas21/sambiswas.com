@@ -15,8 +15,8 @@
   <meta name="description" content="Sam Biswas: portfolio and about.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=JetBrains+Mono:wght@300;500&display=swap">
-  <link rel="stylesheet" href="styles.css?v=53">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=JetBrains+Mono:wght@300;500;700&display=swap">
+  <link rel="stylesheet" href="styles.css?v=54">
 </head>
 <body>
   <section id="top" class="hero">
@@ -168,20 +168,29 @@
       </form>
     </div>
     <div class="tg-page" id="tgPage" hidden>
-      <pre class="tg-art" id="tgArt" role="img" aria-label="Pip, a small big-eared creature drawn in text characters"></pre>
-      <button type="button" class="ws-back tg-back" data-tclose>back</button>
+      <canvas class="tg-art" id="tgArt" aria-hidden="true"></canvas>
+      <div class="tg-shelf" id="tgShelf">
+        <div class="tg-top"><h2>touch</h2><button type="button" class="ws-back" data-tclose>close</button></div>
+        <div class="tg-grid" id="tgGrid"></div>
+      </div>
+      <div class="tg-one" id="tgOne" hidden>
+        <button type="button" class="tg-hit" id="tgHit"></button>
+        <pre class="tg-heart" id="tgHeart" aria-hidden="true"></pre>
+        <div class="tg-id"><button type="button" class="ws-back" id="tgBack">back</button><h2 id="tgName" aria-live="polite"></h2></div>
+      </div>
     </div>
   </div>
 
-  <script src="waves.js?v=53"></script>
-  <script src="sculpture.js?v=53"></script>
-  <script src="ripple.js?v=53"></script>
-  <script src="ball.js?v=53"></script>
-  <script src="skylines.js?v=53"></script>
-  <script src="flight.js?v=53"></script>
-<script src="door.js?v=53"></script>
-  <script src="workspace.js?v=53"></script>
-  <script src="knot2.js?v=53"></script>
-  <script src="touch.js?v=53"></script>
+  <script src="waves.js?v=54"></script>
+  <script src="sculpture.js?v=54"></script>
+  <script src="ripple.js?v=54"></script>
+  <script src="ball.js?v=54"></script>
+  <script src="skylines.js?v=54"></script>
+  <script src="flight.js?v=54"></script>
+<script src="door.js?v=54"></script>
+  <script src="workspace.js?v=54"></script>
+  <script src="knot2.js?v=54"></script>
+  <script src="plush.js?v=54"></script>
+  <script src="touch.js?v=54"></script>
 </body>
 </html>
