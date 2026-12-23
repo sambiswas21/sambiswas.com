@@ -6,8 +6,8 @@
 //    companies use for internships.
 // 2. Asks each of those boards directly for its open internships, and asks a
 //    few big companies' own career sites too.
-// 3. Optionally asks the notes server to have Claude search for big names it
-//    could not reach directly.
+// 3. Adds the roles Sam found with the site's "search" button (Claude, only on
+//    a click; see the notes server), so they are checked again too.
 // 4. Keeps Summer 2027, US, in Sam's role families (match.mjs), removes
 //    duplicates, opens every apply link to make sure it still works, and sends
 //    the list to the notes server, which keeps it for the site.
@@ -20,13 +20,7 @@ import { writeFileSync } from 'node:fs';
 const SIMPLIFY = 'https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json';
 const SERVER = process.env.NOTES_SERVER || 'https://notes.4swvcfr6h8.workers.dev';
 const OUT = process.env.ROLES_OUT || '';            // also write the list to a file (for checking a run)
-// Claude's web search costs money on every run, so it is off (Sam's budget is $5 a month).
-const SWEEP = process.env.ROLES_SWEEP === '1';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36';
-
-// Companies worth checking by name even when Simplify has not linked them.
-// The site's own big-name list (editable there) decides what sorts first.
-export const BIG = ['Google', 'Microsoft', 'Apple', 'Amazon', 'Meta', 'Uber', 'Netflix', 'Salesforce', 'Adobe', 'NVIDIA', 'Stripe', 'Airbnb', 'LinkedIn', 'Oracle', 'IBM', 'Intel', 'Cisco', 'Tesla', 'Disney', 'Spotify', 'Snap', 'Pinterest', 'DoorDash', 'Lyft', 'Coinbase', 'Robinhood', 'Databricks', 'Snowflake', 'OpenAI', 'Anthropic', 'Visa', 'Mastercard', 'American Express', 'Capital One', 'PayPal', 'Intuit', 'Bloomberg', 'Goldman Sachs', 'JPMorgan Chase', 'Morgan Stanley', 'Bank of America', 'Citi', 'BlackRock', 'McKinsey', 'BCG', 'Bain', 'Deloitte', 'PwC', 'EY', 'KPMG', 'Accenture', 'Walmart', 'Target', 'Nike', 'PepsiCo', 'Coca-Cola', 'Procter & Gamble', 'T-Mobile', 'Verizon', 'ServiceNow', 'Workday', 'Palantir', 'Shopify', 'Atlassian', 'Dell', 'Qualcomm', 'AMD', 'TikTok', 'Samsung'];
 
 const log = (...a) => console.log(...a);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -177,16 +171,12 @@ async function oidc() {
   const d = await json(u + '&audience=sambiswas-notes', { headers: { authorization: 'Bearer ' + t } });
   return d && d.value;
 }
-async function sweep(id, covered) {
-  const left = BIG.filter(b => !covered.has(b.toLowerCase()));
-  if (!left.length) return;
-  const day = Math.floor(Date.now() / 864e5), per = 10;
-  const pick = left.slice((day * per) % left.length).concat(left).slice(0, per);   // a different ten each day
-  log('sweep: asking about', pick.join(', '));
-  const r = await get(SERVER + '/roles-sweep', { method: 'POST', timeout: 600000, headers: { authorization: 'Bearer ' + id, 'content-type': 'application/json' }, body: JSON.stringify({ companies: pick }) }, 1);
-  if (!r || !r.ok) { log('sweep: server said', r && r.status); return; }
-  const d = await r.json().catch(() => null);
-  for (const j of (d && d.roles) || []) offer('claude', j.company, j.title, [j.location], j.url, ms(j.posted), /2027/.test(j.term || ''));
+// Roles Sam found with the "search" button: offered again each day, so they
+// are checked like every other posting and drop out when they close.
+async function searched(id) {
+  const r = await get(SERVER + '/roles-found', { method: 'POST', timeout: 30000, headers: { authorization: 'Bearer ' + id, 'content-type': 'application/json' }, body: '{}' });
+  const d = r && r.ok ? await r.json().catch(() => null) : null;
+  for (const x of (d && d.roles) || []) offer('claude', x.co, x.title, x.places || [], x.url, x.posted, true);
 }
 
 // ----- one list, links checked -----
@@ -242,11 +232,10 @@ async function main() {
   ]);
   log('boards done in', Math.round((Date.now() - t0) / 1000) + 's');
   const id = await oidc();
-  if (SWEEP && id) {
-    const direct = ['amazon', 'uber', 'microsoft'].filter(s => stats[s] && stats[s].seen);   // own sites that answered
-    const covered = new Set([...Object.values(boards).flatMap(m => [...m.values()]), ...direct].map(c => String(c).toLowerCase()));
-    await sweep(id, covered).catch(e => log('sweep:', e.message));
-  }
+  if (id) await searched(id).catch(e => log('searched:', e.message));
+  // Companies this run can read by itself; the search button skips them.
+  const direct = ['amazon', 'uber', 'microsoft'].filter(s => stats[s] && stats[s].seen);
+  const covered = [...new Set([...Object.values(boards).flatMap(m => [...m.values()]), ...direct].map(c => String(c).toLowerCase()))];
 
   // The same job often appears twice (Simplify and its own board): keep the
   // copy straight from the board, and the earliest posting date.
@@ -276,7 +265,7 @@ async function main() {
   log('by source', stats);
   list.slice(0, 40).forEach(x => log(' ', new Date(x.posted || 0).toISOString().slice(0, 10), x.src.padEnd(15), x.co, '|', x.title, '|', x.places.join('; ')));
 
-  const out = { updated: Date.now(), roles: list.map(({ id, co, title, fam, places, url, posted, src }) => ({ id, co, title, fam, places, url, posted, src })) };
+  const out = { updated: Date.now(), started: t0, covered, roles: list.map(({ id, co, title, fam, places, url, posted, src }) => ({ id, co, title, fam, places, url, posted, src })) };
   if (OUT) writeFileSync(OUT, JSON.stringify(out));
   if (id) {
     const r = await get(SERVER + '/roles', { method: 'POST', timeout: 60000, headers: { authorization: 'Bearer ' + id, 'content-type': 'application/json' }, body: JSON.stringify(out) }, 3);
