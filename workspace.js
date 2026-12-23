@@ -516,7 +516,7 @@
   // the big-name list live, encrypted, in the work notebook.
   var BIG_NAMES = ['Google', 'Microsoft', 'Apple', 'Amazon', 'Meta', 'Uber', 'Netflix', 'Salesforce', 'Adobe', 'NVIDIA', 'Stripe', 'Airbnb', 'LinkedIn', 'Oracle', 'IBM', 'Intel', 'Cisco', 'Tesla', 'Disney', 'Spotify', 'Snap', 'Pinterest', 'DoorDash', 'Lyft', 'Coinbase', 'Robinhood', 'Databricks', 'Snowflake', 'OpenAI', 'Anthropic', 'Visa', 'Mastercard', 'American Express', 'Capital One', 'PayPal', 'Intuit', 'Bloomberg', 'Goldman Sachs', 'JPMorgan', 'Morgan Stanley', 'Bank of America', 'Citi', 'BlackRock', 'McKinsey', 'BCG', 'Bain', 'Deloitte', 'PwC', 'EY', 'KPMG', 'Accenture', 'Walmart', 'Target', 'Nike', 'PepsiCo', 'Coca-Cola', 'Procter & Gamble', 'T-Mobile', 'Verizon', 'ServiceNow', 'Workday', 'Palantir', 'Shopify', 'Atlassian', 'Dell', 'Qualcomm', 'AMD', 'TikTok', 'Samsung'];
   var MIN_NEW = 20, DAY = 864e5;
-  var applyOn = false, rlTab = 'new', rlData = null, rlEditing = false, rlSearching = false, rlNote = '';
+  var applyOn = false, rlTab = 'new', rlData = null, rlEditing = false;
   var applyBtn = $('wsApply'), rlBox = $('wsRoles'), rlEditBtn = $('rlEdit');
   function bigList() { return extra.bigNames || BIG_NAMES; }
   function squash(s) { return String(s).toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim(); }
@@ -534,8 +534,7 @@
     else delete all[r.id];
     save();
   }
-  // (a role the search button found is new when it is found, however old the posting)
-  function isNew(r, upd) { return upd - (r.first || 0) < 26 * 3600e3 && (!r.posted || r.src === 'claude' || upd - r.posted < 4 * DAY); }
+  function isNew(r, upd) { return upd - (r.first || 0) < 26 * 3600e3 && (!r.posted || upd - r.posted < 4 * DAY); }
   function byRank(a, b) {
     var x = isBig(a.co), y = isBig(b.co);
     if (x !== y) return x ? -1 : 1;
@@ -608,14 +607,7 @@
     var upd = rlData && rlData.updated;
     var when = mk('span', 'rl-when', rlEditing ? 'one company per line' : !rlData ? 'loading…' : upd ? 'checked ' + whenText(upd) + ' · usa · summer 2027' : 'first check runs tomorrow morning');
     tabs.appendChild(when);
-    if (SYNC && !rlEditing) {
-      var sb = mk('button', 'rl-tab rl-search' + (rlSearching ? ' busy' : ''), rlSearching ? 'searching…' : 'search'); sb.type = 'button'; sb.disabled = rlSearching;
-      sb.title = 'look for new roles at the next 5 big names on your list (about 10 cents)';
-      sb.addEventListener('click', searchRoles);
-      tabs.appendChild(sb);
-    }
     rlBox.appendChild(tabs);
-    if (rlNote && !rlEditing) rlBox.appendChild(mk('div', 'rl-note', rlNote));
     var ta = mk('textarea', 'rl-names'); ta.value = bigList().join('\n'); ta.setAttribute('aria-label', 'big-name companies, one per line'); ta.spellcheck = false;
     ta.addEventListener('input', function () {
       clearTimeout(ta._t);
@@ -652,34 +644,9 @@
     rlData = r && Array.isArray(r.roles) ? r : { updated: 0, roles: [] };
     drawRoles();
   }
-  // The search button: Claude looks through the next few big names' career
-  // sites (the ones the free daily run cannot read). It costs money, so it
-  // runs only on a click, and the note says what it cost.
-  async function searchRoles() {
-    if (rlSearching || !key) return;
-    rlSearching = true; rlNote = ''; drawRoles();
-    var ctl = window.AbortController ? new AbortController() : null, timer = ctl && setTimeout(function () { ctl.abort(); }, 240000);
-    var r = await fetch(SYNC.replace(/\/$/, '') + '/search', {
-      method: 'POST', body: JSON.stringify({ companies: bigList() }), signal: ctl && ctl.signal,
-      headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' }
-    }).then(function (x) { return x.json().then(function (j) { return x.ok ? j : { error: j.error || 'search did not work (' + x.status + ')' }; }); })
-      .catch(function () { return { error: 'could not reach the server' }; });
-    clearTimeout(timer); rlSearching = false;
-    if (!key) return;
-    if (r.error || !r.roles) rlNote = r.error || 'search did not work';
-    else {
-      var had = {}; if (!rlData) rlData = { updated: 0, roles: [] };
-      rlData.roles.forEach(function (x) { had[x.id] = 1; });
-      rlData.roles = r.roles.filter(function (x) { return !had[x.id]; }).concat(rlData.roles);
-      if (r.roles.length) rlTab = 'new';
-      rlNote = (r.roles.length ? r.roles.length + ' added' : 'nothing new') + ' from ' + r.companies.join(', ') +
-        ' · ' + Math.max(1, Math.round(r.cost * 100)) + '¢ · ' + money(Math.round(r.spent * 100)) + ' of ' + money(Math.round(r.budget * 100)) + ' this month';
-    }
-    drawRoles();
-  }
   function setApply(on) {
     if (on) { if (contactsOn) setContacts(false); if (askOn) setAsk(false); }
-    applyOn = on; rlEditing = false; if (!rlSearching) rlNote = '';
+    applyOn = on; rlEditing = false;
     book.classList.toggle('apply', on);
     applyBtn.textContent = on ? 'notes' : 'apply';
     paintCarry();

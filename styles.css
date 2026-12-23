@@ -361,12 +361,6 @@ input.sp-edit.sp-a { font: 300 15px "JetBrains Mono", monospace; text-align: rig
 .rl-tab:hover, .rl-tab:focus-visible { color: rgba(236,235,232,.75); outline: none; }
 .rl-tab.on { color: var(--fg); border-bottom-color: var(--fg); }
 .rl-when { margin-left: auto; color: rgba(236,235,232,.3); white-space: nowrap; }
-.rl-search { white-space: nowrap; color: rgba(236,235,232,.75); }
-.rl-search:hover, .rl-search:focus-visible { color: var(--fg); border-bottom-color: var(--fg); }
-.rl-search.busy { cursor: default; border-bottom-color: transparent; animation: rlBusy 1.6s ease-in-out infinite; }
-@keyframes rlBusy { 50% { opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { .rl-search.busy { animation: none; } }
-.rl-note { flex: none; min-height: 44px; display: flex; align-items: center; font: 300 13px/1.5 "JetBrains Mono", monospace; letter-spacing: .04em; color: rgba(236,235,232,.55); }
 .rl-list { flex: 1; min-height: 0; overflow: auto; background-image: repeating-linear-gradient(transparent 0 43px, rgba(255,255,255,.16) 43px 44px); background-attachment: local; }
 .rl-row, .rl-head { display: grid; grid-template-columns: 18px minmax(120px, 1.1fr) minmax(180px, 2.6fr) minmax(110px, 1.2fr) 82px 64px 20px 76px; gap: 0 16px; align-items: center; height: 44px; }
 .rl-row > *, .rl-head > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -398,7 +392,6 @@ input.sp-edit.sp-a { font: 300 15px "JetBrains Mono", monospace; text-align: rig
   .rl-when, .rl-key { display: none; }
   .rl-tabs { gap: 14px; font-size: 11px; overflow-x: auto; scrollbar-width: none; }
   .rl-tab { white-space: nowrap; flex: none; }
-  .rl-search { position: sticky; right: 0; margin-left: auto; padding-left: 14px; background: #000; }
 }
 .ws-roles:focus { outline: none; }
 

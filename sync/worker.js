@@ -61,9 +61,8 @@ function claude(env, ctx, payload, beta) {
     if (!r) return null;
     const body = await r.text();
     let u = null; try { u = JSON.parse(body).usage; } catch (e) {}
-    const cost = u ? price(u) : 0, spent = (+(await env.NOTES.get(month)) || 0) + cost;
-    if (cost) await env.NOTES.put(month, String(spent), { expirationTtl: 400 * 86400 });
-    return { status: r.status, body, cost, spent };
+    if (u) await env.NOTES.put(month, String((+(await env.NOTES.get(month)) || 0) + price(u)), { expirationTtl: 400 * 86400 });
+    return { status: r.status, body };
   })();
   ctx.waitUntil(run.catch(() => {}));
   return run;
@@ -99,147 +98,49 @@ async function saveRoles(env, body) {
   let o; try { o = JSON.parse(body); } catch (e) { return false; }
   if (!o || !Array.isArray(o.roles)) return false;
   let before = {}; try { before = JSON.parse(await env.NOTES.get('roles') || '{}'); } catch (e) {}
-  const mine = await foundRoles(env), first = {}; [...mine, ...(before.roles || [])].forEach(r => { first[r.id] = r.first; });
+  const first = {}; (before.roles || []).forEach(r => { first[r.id] = r.first; });
   const now = Date.now(), clean = s => String(s || '').slice(0, 300);
   const roles = o.roles.slice(0, 3000).filter(r => r && /^[0-9a-f]{16}$/.test(r.id) && /^https:\/\//.test(r.url)).map(r => ({
     id: r.id, co: clean(r.co), title: clean(r.title), fam: clean(r.fam), url: clean(r.url).slice(0, 600), src: clean(r.src),
     places: (Array.isArray(r.places) ? r.places : []).slice(0, 6).map(clean), posted: +r.posted || 0, first: first[r.id] || now,
   }));
   await env.NOTES.put('roles', JSON.stringify({ updated: now, roles }));
-  if (Array.isArray(o.covered)) await env.NOTES.put('roles-covered', JSON.stringify(o.covered.slice(0, 5000).map(clean)));
-  // Roles found with the search button were checked again by this run: the
-  // ones it no longer lists have closed (or now come from a free source).
-  const open = new Set(roles.map(r => r.id)), kept = mine.filter(r => open.has(r.id) || !(+o.started > r.first));
-  if (kept.length !== mine.length) await env.NOTES.put('roles-found', JSON.stringify(kept));
   return roles.length;
 }
-async function foundRoles(env) { try { return JSON.parse(await env.NOTES.get('roles-found') || '[]'); } catch (e) { return []; } }
-
-// ----- the "search" button -----
-// For big companies whose career sites the daily run cannot read, Claude
-// searches the web, only when Sam clicks "search". Each click takes the next
-// few companies from Sam's big-name list, with one web search each (about ten
-// cents a click). Every link is opened and only live postings are kept, in KV
-// "roles-found"; the daily run checks them again each morning.
-const PER_CLICK = 5;
-const SEARCH_SYSTEM = 'You find open internship postings on company career sites. Report only postings you actually found in your search results, with the direct link to that one posting on the company\'s official careers site or its applicant tracking system (never a job board like LinkedIn, Indeed, Handshake or Glassdoor, and never a search page). If you are not sure a posting is real and open, leave it out. Answer with JSON only.';
-async function searchRoles(env, ctx, body) {
-  let o; try { o = JSON.parse(body); } catch (e) { return { status: 400, error: 'bad request' }; }
-  const names = [...new Set((Array.isArray(o.companies) ? o.companies : []).map(c => String(c).trim().slice(0, 60)).filter(Boolean))].slice(0, 200);
-  let covered = []; try { covered = JSON.parse(await env.NOTES.get('roles-covered') || '[]'); } catch (e) {}
-  covered = new Set(covered.map(c => String(c).toLowerCase()));
-  const left = names.filter(c => !covered.has(c.toLowerCase()));
-  if (!left.length) return { status: 400, error: 'the daily list already covers every company on your list' };
-  const from = (+(await env.NOTES.get('search-next')) || 0) % left.length;
-  const cos = left.slice(from).concat(left.slice(0, from)).slice(0, PER_CLICK);
+// For big companies whose career sites the collector cannot read, Claude
+// searches the web once a day: ten companies, at most ten searches. It stops
+// at SWEEP_SHARE of the month's budget so "ask" always has some left. The collector
+// then opens every link it returns and keeps
+// only those that lead to a live posting.
+const SWEEPS = 10, SWEEP_SHARE = 3.75;
+const SWEEP_SYSTEM = 'You find open internship postings on company career sites. Report only postings you actually found in your search results, with the direct link to that one posting on the company\'s official careers site or its applicant tracking system (never a job board like LinkedIn, Indeed, Handshake or Glassdoor, and never a search page). If you are not sure a posting is real and open, leave it out. Answer with JSON only.';
+async function sweepRoles(env, ctx, body) {
+  let o; try { o = JSON.parse(body); } catch (e) { return null; }
+  const cos = (Array.isArray(o.companies) ? o.companies : []).slice(0, 12).map(c => String(c).slice(0, 60));
+  if (!cos.length || !env.ANTHROPIC_API_KEY) return null;
   const ask = 'Today is ' + new Date().toISOString().slice(0, 10) + '. Find open Summer 2027 internships in the United States at: ' + cos.join(', ') + '.\n' +
-    'You have ' + PER_CLICK + ' web searches in total, so use one per company.\n' +
     'Only these kinds of roles: business analyst, systems analyst, business intelligence, operations analyst, process analyst; product manager, associate product manager, product owner, product analyst, product operations; project coordinator, project manager, program manager, scrum master, implementation manager; operations, strategy, management consulting, business operations; implementation consultant, solutions consultant, customer success, client services; marketing analyst, growth, market research, go-to-market; data analyst, reporting analyst, revenue operations, financial analyst.\n' +
-    'Undergraduate internships only (no MBA, master\'s or PhD roles).\n' +
+    'Undergraduate internships only (no MBA, master\'s or PhD roles). You have ' + SWEEPS + ' web searches in total, so use one per company, aimed at its careers site.\n' +
     'Reply with a JSON array and nothing else: [{"company": "...", "title": "exact posting title", "location": "City, ST", "url": "direct posting link", "term": "Summer 2027", "posted": "YYYY-MM-DD or empty"}]. Use [] if you found none.';
-  let messages = [{ role: 'user', content: ask }], res = null, cost = 0, spent = 0, used = 0;
-  for (let turn = 0; turn < 2; turn++) {
+  let messages = [{ role: 'user', content: ask }], res = null, used = 0;
+  if ((+(await env.NOTES.get('spend:' + new Date().toISOString().slice(0, 7))) || 0) >= SWEEP_SHARE) return { roles: [], note: 'monthly share used up' };
+  for (let turn = 0; turn < 3; turn++) {
     const r = await claude(env, ctx, {
-      max_tokens: 8000, system: SEARCH_SYSTEM, messages, output_config: { effort: 'medium' },
+      max_tokens: 16000, system: SWEEP_SYSTEM, messages, output_config: { effort: 'medium' },
       thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
-      tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: Math.max(1, PER_CLICK - used) }],
+      tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: Math.max(1, SWEEPS - used) }],
     }, 'thinking-binding-controls-2026-08-01');
-    if (!r) return { status: 502, error: 'could not reach Claude' };
-    try { res = JSON.parse(r.body); } catch (e) { return { status: 502, error: 'no answer from Claude' }; }
-    if (r.status !== 200) return { status: r.status, error: (res.error && res.error.message) || res.error || 'no answer from Claude' };
-    cost += r.cost; spent = r.spent; used += ((res.usage || {}).server_tool_use || {}).web_search_requests || 0;
+    if (!r || r.status !== 200) return null;
+    try { res = JSON.parse(r.body); } catch (e) { return null; }
+    used += ((res.usage || {}).server_tool_use || {}).web_search_requests || 0;
     if (res.stop_reason !== 'pause_turn') break;
     messages = [...messages, { role: 'assistant', content: res.content }];
   }
-  await env.NOTES.put('search-next', String((from + cos.length) % left.length));
-  const text = res.stop_reason === 'refusal' ? '' : (res.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-  let got = []; try { got = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1)); } catch (e) {}
-  const now = Date.now(), clean = x => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-  let had = {}; try { had = JSON.parse(await env.NOTES.get('roles') || '{}'); } catch (e) {}
-  const same = x => (x.co + '|' + x.title).toLowerCase().replace(/[^a-z0-9|]/g, '');
-  const mine = await foundRoles(env), known = [...mine, ...(had.roles || [])], ids = new Set(known.map(x => x.id)), keys = new Set(known.map(same)), picks = [];
-  for (const j of Array.isArray(got) ? got : []) {
-    if (!j || !/^https:\/\//.test(j.url) || !j.company || !j.title) continue;
-    const posted = Date.parse(j.posted) || 0, title = clean(j.title), fam = family(title), places = usPlaces([clean(j.location)]);
-    if (!fam || !places.length || !summer2027(title, posted, /2027/.test(j.term || ''))) continue;
-    const url = String(j.url).slice(0, 600), id = (await sha(url.replace(/[?#].*$/, '').replace(/\/apply\/?$/, ''))).slice(0, 16);
-    const x = { id, co: clean(j.company), title, fam, url, src: 'claude', places, posted: Math.min(posted, now), first: now };
-    if (ids.has(id) || keys.has(same(x))) continue;
-    ids.add(id); keys.add(same(x)); picks.push(x);
-  }
-  const live = await Promise.all(picks.slice(0, 12).map(x => isOpen(x).catch(() => false)));
-  const roles = picks.filter((x, i) => live[i]);
-  if (roles.length) await env.NOTES.put('roles-found', JSON.stringify([...roles, ...mine].slice(0, 300)));
-  return { status: 200, companies: cos, roles, cost, spent, budget: BUDGET };
-}
-// Opens a posting's page (the same test as alive() in tools/roles/collect.mjs).
-const DEAD = /no longer (available|accepting|open|active)|position (has been )?(filled|closed)|job (posting )?(is )?(closed|expired|not found)|this job (has|is) (expired|closed)|page (you|you're) looking for|404 not found|posting (has )?(closed|expired)/i;
-async function isOpen(x) {
-  const opt = { headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36', accept: 'application/json, text/html;q=0.9' }, signal: AbortSignal.timeout(15000) };
-  const m = /^https:\/\/(([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com)\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/]+)(\/job\/.+?)(?:[?#].*)?$/.exec(x.url);
-  if (m) {   // a Workday page is drawn by script, so ask Workday's own data
-    const r = await fetch(`https://${m[1]}/wday/cxs/${m[2]}/${m[3]}${m[4]}`, opt);
-    const d = r.ok ? await r.json().catch(() => null) : null;
-    return !!(d && d.jobPostingInfo && d.jobPostingInfo.canApply !== false);
-  }
-  const r = await fetch(x.url, opt);
-  if (!r.ok || !r.body) return false;
-  if (/[?&](error|gh_err)=|\/(search|jobs)\/?(\?|$)/i.test(r.url) && r.url !== x.url) return false;   // sent back to a job search page
-  // The first 100 KB is enough, and keeps the work small.
-  const rd = r.body.getReader(), dec = new TextDecoder(); let page = '';
-  while (page.length < 100000) { const c = await rd.read(); if (c.done) break; page += dec.decode(c.value, { stream: true }); }
-  rd.cancel().catch(() => {});
-  if (DEAD.test(page)) return false;
-  const words = x.title.toLowerCase().split(/[^a-z]+/).filter(w => w.length > 4 && !/intern|summer/.test(w)), low = page.toLowerCase();
-  return !words.length || words.filter(w => low.includes(w)).length >= Math.min(2, words.length);
-}
-
-// ----- which postings count (a copy of tools/roles/match.mjs; change both) -----
-// Sam's role families (2026-12-22). A title must match one of these after the
-// word "intern" is set aside.
-const FAMILIES = [
-  ['business analysis', /business (analy|systems)|systems analy|business intelligence|\bbi (analyst|intern)|operations analy|process (analy|improvement|excellence)/i],
-  ['product', /^\W*((ai|digital|technical|associate) )?product( (&|and) \w+)?\W*(-.*)?$|product (manag|owner|analy|operations|ops\b|strategy|lead|planning|specialist|solutions|innovation)|offering manag|associate product manager|\bapm\b|\bpm intern|product management/i],
-  ['project & program', /project (coordinat|manag|management|analy)|program(me)? (manag|coordinat|analy)|\bpmo\b|scrum|implementation manag|delivery manag|technical program/i],
-  ['operations & strategy', /operations manag|strateg|management consult|business operations|biz ?ops|corporate development|chief of staff|\bconsult(ing|ant)\b|transformation/i],
-  ['client & implementation', /implementation (consult|specialist|analy)|solutions? consult|customer success|client (services|success|solutions)/i],
-  ['marketing & growth', /marketing analy|growth|market research|market intelligence|go[- ]to[- ]market|\bgtm\b|product marketing|marketing strateg/i],
-  ['data & finance', /data analy|reporting analy|revenue operations|\brev ?ops\b|sales operations|financial analy|finance analy|\bfp&a\b|business analytics|analytics intern|insights analy/i],
-];
-
-// Titles that look close but are not this kind of job, or not for an undergrad.
-const NOT = /internship program|early (careers?|talent) program|\bsr\.?\s|\bsenior\b|career growth|talent (management|acquisition)|recruit|drug|analytical development|substance|biolog|chemistry|software|developer|\bengineer(ing)?\b|scientist|(?<!market )research(er)?\b(?! analyst)|hardware|mechanical|electrical|civil|chemical|structural|geospatial|environmental|nurs(e|ing)|clinical|pharm|laborator|\baudit|\btax\b|legal|paralegal|warehouse|driver|technician|teacher|graphic|ux\b|ui\b|designer|\bmba\b|ph\.?d|doctoral|master'?s|\bgraduate\b|\bgrad\b|\bjd\b|law clerk|medical|veterinar|construction|manufacturing engineer|machinist|welder/i;
-
-const INTERN = /\bintern(ship)?s?\b|summer (analyst|associate|internship|intern)/i;
-
-function family(title) {
-  if (!INTERN.test(title) || NOT.test(title)) return null;
-  const t = title.replace(/\b(summer|internship|intern|2027)\b/gi, ' ');
-  for (const [name, re] of FAMILIES) if (re.test(t)) return name;
-  return null;
-}
-
-// Summer 2027: a title that names another year or another season is out. A
-// title with no year counts when it was posted after July 2026, when summer
-// 2027 hiring opens; without a date it is kept only if the source says 2027.
-const SUMMER_OPENS = Date.UTC(2026, 6, 1);
-function summer2027(title, posted, sourceSays) {
-  if (/\b2026\b|\b2028\b/.test(title) && !/\b2027\b/.test(title)) return false;
-  if (/\b(fall|autumn|spring|winter)\b/i.test(title) && !/summer/i.test(title)) return false;
-  if (/\bco-?op\b/i.test(title) && !/summer/i.test(title)) return false;
-  if (/\b2027\b/.test(title) || sourceSays) return true;
-  return !!posted && posted >= SUMMER_OPENS;
-}
-
-// United States. A posting counts if any of its places is in the US; places
-// abroad are dropped from what is shown.
-const STATES = 'Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|District of Columbia';
-const ABBR = 'AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC';
-const US = new RegExp(`\\b(${STATES})\\b|United States|\\bUSA\\b|\\bU\\.S\\.?A?\\b|Bay Area|Silicon Valley|Remote in USA`, 'i');
-const US_CODE = new RegExp(`(^|,|-|\\s)\\s*(${ABBR}|US|NYC|SF)\\b`);   // capitals only: "NY", not "ny"
-const ABROAD = /canada|toronto|vancouver|montr[eé]al|ottawa|calgary|ontario|british columbia|quebec|\bU\.?K\.?\b|united kingdom|england|london|scotland|ireland|dublin|india|bangalore|bengaluru|hyderabad|mumbai|pune|chennai|delhi|gurgaon|noida|germany|berlin|munich|france|paris|spain|madrid|barcelona|italy|milan|netherlands|amsterdam|poland|warsaw|krak[oó]w|israel|tel aviv|singapore|japan|tokyo|china|shanghai|beijing|hong kong|taiwan|korea|seoul|australia|sydney|melbourne|mexico|brazil|s[aã]o paulo|argentina|colombia|costa rica|philippines|manila|switzerland|zurich|sweden|stockholm|denmark|norway|finland|portugal|lisbon|romania|czech|prague|hungary|budapest|uae|dubai|south africa|nigeria|kenya|egypt|vietnam|indonesia|malaysia|thailand|new zealand|belgium|austria|vienna|luxembourg|chile|peru|emea|apac|latam/i;
-function usPlaces(places) {
-  return places.map(p => String(p || '').trim()).filter(p => p && !ABROAD.test(p) && (US.test(p) || US_CODE.test(p) || /^remote$/i.test(p)));
+  if (!res || res.stop_reason === 'refusal') return { roles: [] };
+  const text = (res.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+  const a = text.indexOf('['), z = text.lastIndexOf(']');
+  let roles = []; try { roles = JSON.parse(text.slice(a, z + 1)); } catch (e) {}
+  return { roles: (Array.isArray(roles) ? roles : []).filter(x => x && typeof x.url === 'string' && /^https:\/\//.test(x.url)).slice(0, 80) };
 }
 
 // ----- news: the left column of the New York notebook -----
@@ -309,15 +210,16 @@ export default {
     const reply = (body, status) => new Response(body, { status, headers: { ...h, 'Content-Type': 'application/json' } });
 
     const name = new URL(req.url).pathname.replace(/^\/+/, '');
-    if (!STORES.includes(name) && !['contacts', 'ask', 'roles', 'roles-found', 'search', 'news'].includes(name)) return reply('{}', 404);
+    if (!STORES.includes(name) && !['contacts', 'ask', 'roles', 'roles-search', 'news'].includes(name)) return reply('{}', 404);
 
     // The daily collector on GitHub (see fromGitHub above), not the browser.
-    if ((name === 'roles' || name === 'roles-found') && req.method === 'POST') {
+    if ((name === 'roles' || name === 'roles-search') && req.method === 'POST') {
       if (!(await fromGitHub(req))) return reply('{}', 401);
       const body = await req.text();
       if (body.length > 3_000_000) return reply('{}', 413);
       if (name === 'roles') { const n = await saveRoles(env, body); return n === false ? reply('{}', 400) : reply(JSON.stringify({ saved: n }), 200); }
-      return reply(JSON.stringify({ roles: await foundRoles(env) }), 200);
+      const out = await sweepRoles(env, ctx, body);
+      return out ? reply(JSON.stringify(out), 200) : reply('{"roles":[]}', 502);
     }
 
     const tok = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
@@ -329,19 +231,9 @@ export default {
 
     if (name === 'roles') {
       if (req.method !== 'GET') return reply('{}', 405);
-      let d = null; try { d = JSON.parse(await env.NOTES.get('roles')); } catch (e) {}
-      d = d || { updated: 0, roles: [] };
-      const ids = new Set(d.roles.map(r => r.id));
-      d.roles = [...(await foundRoles(env)).filter(r => !ids.has(r.id)), ...d.roles];
-      return reply(JSON.stringify(d), 200);
+      return reply((await env.NOTES.get('roles')) || '{"updated":0,"roles":[]}', 200);
     }
-    if (name === 'roles-found') return reply('{}', 405);
-    if (name === 'search') {
-      if (req.method !== 'POST') return reply('{}', 405);
-      if (!env.ANTHROPIC_API_KEY) return reply('{"error":"search is not set up yet (no ANTHROPIC_API_KEY)"}', 503);
-      const { status, ...out } = await searchRoles(env, ctx, await req.text());
-      return reply(JSON.stringify(out), status);
-    }
+    if (name === 'roles-search') return reply('{}', 405);
     if (name === 'news') {
       if (req.method !== 'GET') return reply('{}', 405);
       const s = new URL(req.url).searchParams.get('s') || 'top';
