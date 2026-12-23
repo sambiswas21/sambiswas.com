@@ -176,17 +176,29 @@ async function oidc() {
   const d = await json(u + '&audience=sambiswas-notes', { headers: { authorization: 'Bearer ' + t } });
   return d && d.value;
 }
+const SWEEP_SYSTEM = 'You find open internship postings on company career sites. Work through every company you are given: run at least one web search for each before you answer, and look again with different words if the first results are not postings. Report every posting your search results show that fits, with the direct link to that one posting on the company\'s official careers site or its applicant tracking system (never a job board like LinkedIn, Indeed, Handshake or Glassdoor, and never a search page). Never invent a posting or a link. Every link is opened and checked afterwards, so include a posting that looks right even if you cannot confirm it is still open. End with the JSON array and nothing after it.';
+// Asks in two halves of five companies: short questions get thorough answers.
 async function sweep(id, covered) {
   const left = BIG.filter(b => !covered.has(b.toLowerCase()));
   if (!left.length) return;
   const day = Math.floor(Date.now() / 864e5), per = 10;
   const pick = left.slice((day * per) % left.length).concat(left).slice(0, per);   // a different ten each day
-  log('sweep: asking about', pick.join(', '));
-  const r = await get(SERVER + '/roles-search', { method: 'POST', timeout: 600000, headers: { authorization: 'Bearer ' + id, 'content-type': 'application/json' }, body: JSON.stringify({ companies: pick }) }, 1);
-  if (!r || !r.ok) { log('sweep: server said', r && r.status); return; }
-  const d = await r.json().catch(() => null);
-  log('sweep: got', ((d && d.roles) || []).length, (d && d.note) || '');
-  for (const j of (d && d.roles) || []) offer('claude', j.company, j.title, [j.location], j.url, ms(j.posted), /2027/.test(j.term || ''));
+  for (const cos of [pick.slice(0, 5), pick.slice(5)]) {
+    if (!cos.length) continue;
+    log('sweep: asking about', cos.join(', '));
+    const ask = `Today is ${new Date().toISOString().slice(0, 10)}. Find open Summer 2027 internships in the United States at each of these companies: ${cos.join(', ')}.\n` +
+      'Only these kinds of roles: business analyst, systems analyst, business intelligence, operations analyst, process analyst; product manager, associate product manager, product owner, product analyst, product operations; project coordinator, project manager, program manager, scrum master, implementation manager; operations, strategy, management consulting, business operations; implementation consultant, solutions consultant, customer success, client services; marketing analyst, growth, market research, go-to-market; data analyst, reporting analyst, revenue operations, financial analyst.\n' +
+      'Undergraduate internships only (no MBA, master\'s or PhD roles).\n' +
+      `You have ${cos.length} web searches: one per company, such as "<company> careers summer 2027 internship product manager analyst".\n` +
+      'Finish with a JSON array: [{"company": "...", "title": "exact posting title", "location": "City, ST", "url": "direct posting link", "term": "Summer 2027", "posted": "YYYY-MM-DD or empty"}]. Use [] if you found none.';
+    const r = await get(SERVER + '/roles-search', { method: 'POST', timeout: 600000, headers: { authorization: 'Bearer ' + id, 'content-type': 'application/json' }, body: JSON.stringify({ system: SWEEP_SYSTEM, ask, searches: cos.length, effort: 'high', direct: true }) }, 1);
+    if (!r || !r.ok) { log('sweep: server said', r && r.status); return; }
+    const d = await r.json().catch(() => null) || {}, text = d.text || '';
+    let got = []; try { got = JSON.parse((/\[\s*(?:\{[\s\S]*\}\s*)?\](?=[\s`]*$)/.exec(text) || ['[]'])[0]); } catch (e) { log('sweep: could not read the answer'); }
+    log(`sweep: ${got.length} found, ${d.searches} searches, $${(d.cost || 0).toFixed(3)}, ${d.stop}`);
+    if (!got.length) log('sweep: answer:', text.slice(-600));
+    for (const j of got) if (j && typeof j.url === 'string' && /^https:\/\//.test(j.url)) offer('claude', String(j.company || ''), String(j.title || ''), [j.location], j.url, ms(j.posted), /2027/.test(j.term || ''));
+  }
 }
 
 // ----- one list, links checked -----

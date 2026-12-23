@@ -61,8 +61,9 @@ function claude(env, ctx, payload, beta) {
     if (!r) return null;
     const body = await r.text();
     let u = null; try { u = JSON.parse(body).usage; } catch (e) {}
-    if (u) await env.NOTES.put(month, String((+(await env.NOTES.get(month)) || 0) + price(u)), { expirationTtl: 400 * 86400 });
-    return { status: r.status, body };
+    const cost = u ? price(u) : 0;
+    if (cost) await env.NOTES.put(month, String((+(await env.NOTES.get(month)) || 0) + cost), { expirationTtl: 400 * 86400 });
+    return { status: r.status, body, cost };
   })();
   ctx.waitUntil(run.catch(() => {}));
   return run;
@@ -108,39 +109,35 @@ async function saveRoles(env, body) {
   return roles.length;
 }
 // For big companies whose career sites the collector cannot read, Claude
-// searches the web once a day: ten companies, at most ten searches. It stops
-// at SWEEP_SHARE of the month's budget so "ask" always has some left. The collector
-// then opens every link it returns and keeps
-// only those that lead to a live posting.
+// searches the web once a day. The collector writes the question and reads
+// the answer (tools/roles/collect.mjs); this only adds the key and the
+// limits: at most SWEEPS searches per request, and none once the month's
+// spending reaches SWEEP_SHARE, so "ask" always has some left.
 const SWEEPS = 10, SWEEP_SHARE = 3.75;
-const SWEEP_SYSTEM = 'You find open internship postings on company career sites. Report only postings you actually found in your search results, with the direct link to that one posting on the company\'s official careers site or its applicant tracking system (never a job board like LinkedIn, Indeed, Handshake or Glassdoor, and never a search page). If you are not sure a posting is real and open, leave it out. Answer with JSON only.';
 async function sweepRoles(env, ctx, body) {
   let o; try { o = JSON.parse(body); } catch (e) { return null; }
-  const cos = (Array.isArray(o.companies) ? o.companies : []).slice(0, 12).map(c => String(c).slice(0, 60));
-  if (!cos.length || !env.ANTHROPIC_API_KEY) return null;
-  const ask = 'Today is ' + new Date().toISOString().slice(0, 10) + '. Find open Summer 2027 internships in the United States at: ' + cos.join(', ') + '.\n' +
-    'Only these kinds of roles: business analyst, systems analyst, business intelligence, operations analyst, process analyst; product manager, associate product manager, product owner, product analyst, product operations; project coordinator, project manager, program manager, scrum master, implementation manager; operations, strategy, management consulting, business operations; implementation consultant, solutions consultant, customer success, client services; marketing analyst, growth, market research, go-to-market; data analyst, reporting analyst, revenue operations, financial analyst.\n' +
-    'Undergraduate internships only (no MBA, master\'s or PhD roles). You have ' + SWEEPS + ' web searches in total, so use one per company, aimed at its careers site.\n' +
-    'Reply with a JSON array and nothing else: [{"company": "...", "title": "exact posting title", "location": "City, ST", "url": "direct posting link", "term": "Summer 2027", "posted": "YYYY-MM-DD or empty"}]. Use [] if you found none.';
-  let messages = [{ role: 'user', content: ask }], res = null, used = 0;
-  if ((+(await env.NOTES.get('spend:' + new Date().toISOString().slice(0, 7))) || 0) >= SWEEP_SHARE) return { roles: [], note: 'monthly share used up' };
+  if (typeof o.ask !== 'string' || !o.ask || !env.ANTHROPIC_API_KEY) return null;
+  if ((+(await env.NOTES.get('spend:' + new Date().toISOString().slice(0, 7))) || 0) >= SWEEP_SHARE) return { text: '', stop: 'monthly share used up', searches: 0, cost: 0 };
+  const uses = Math.min(SWEEPS, Math.max(1, Math.floor(+o.searches) || 1));
+  const tool = { type: 'web_search_20260318', name: 'web_search' };
+  if (o.direct) tool.allowed_callers = ['direct'];       // Claude reads the results itself instead of filtering them with code
+  const messages = [{ role: 'user', content: o.ask.slice(0, 8000) }];
+  let res = null, used = 0, cost = 0;
   for (let turn = 0; turn < 3; turn++) {
     const r = await claude(env, ctx, {
-      max_tokens: 16000, system: SWEEP_SYSTEM, messages, output_config: { effort: 'medium' },
+      max_tokens: 16000, system: String(o.system || '').slice(0, 4000) || undefined, messages: [...messages],
+      output_config: { effort: ['low', 'medium', 'high'].includes(o.effort) ? o.effort : 'medium' },
       thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
-      tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: Math.max(1, SWEEPS - used) }],
+      tools: [{ ...tool, max_uses: Math.max(1, uses - used) }],
     }, 'thinking-binding-controls-2026-08-01');
-    if (!r || r.status !== 200) return null;
+    if (!r) return null;
     try { res = JSON.parse(r.body); } catch (e) { return null; }
-    used += ((res.usage || {}).server_tool_use || {}).web_search_requests || 0;
+    if (r.status !== 200) return { text: '', stop: 'error ' + r.status + ': ' + String((res.error && res.error.message) || res.error || '').slice(0, 300), searches: used, cost };
+    used += ((res.usage || {}).server_tool_use || {}).web_search_requests || 0; cost += r.cost;
     if (res.stop_reason !== 'pause_turn') break;
-    messages = [...messages, { role: 'assistant', content: res.content }];
+    messages.push({ role: 'assistant', content: res.content });
   }
-  if (!res || res.stop_reason === 'refusal') return { roles: [] };
-  const text = (res.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-  const a = text.indexOf('['), z = text.lastIndexOf(']');
-  let roles = []; try { roles = JSON.parse(text.slice(a, z + 1)); } catch (e) {}
-  return { roles: (Array.isArray(roles) ? roles : []).filter(x => x && typeof x.url === 'string' && /^https:\/\//.test(x.url)).slice(0, 80) };
+  return { text: (res.content || []).filter(b => b.type === 'text').map(b => b.text).join('').slice(-60000), stop: res.stop_reason, searches: used, cost };
 }
 
 // ----- news: the left column of the New York notebook -----
@@ -219,7 +216,7 @@ export default {
       if (body.length > 3_000_000) return reply('{}', 413);
       if (name === 'roles') { const n = await saveRoles(env, body); return n === false ? reply('{}', 400) : reply(JSON.stringify({ saved: n }), 200); }
       const out = await sweepRoles(env, ctx, body);
-      return out ? reply(JSON.stringify(out), 200) : reply('{"roles":[]}', 502);
+      return out ? reply(JSON.stringify(out), 200) : reply('{}', 502);
     }
 
     const tok = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
