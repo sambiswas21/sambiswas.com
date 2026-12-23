@@ -219,6 +219,7 @@ async function alive(x) {
     const d = await r.json().catch(() => null);
     return !!(d && d.jobPostingInfo && d.jobPostingInfo.canApply !== false);
   }
+  if (x.src === 'microsoft') return true;          // its own site just listed it, and every page there contains the words "position closed"
   const r = await get(x.url, { headers: { accept: 'text/html' }, timeout: 20000 });
   // Sites that turn robots away (403, 429, no answer) say nothing about the
   // job: keep it only if a board or Simplify's own daily check lists it open.
@@ -229,6 +230,7 @@ async function alive(x) {
   const final = r.url || x.url;
   if (/[?&](error|gh_err)=|\/(search|jobs)\/?(\?|$)/i.test(final) && final !== x.url && !TRUSTED.has(x.src)) return false;   // sent back to a job search page
   const body = (await r.text().catch(() => '')).slice(0, 400000);
+  if (/^https:\/\/apply\.careers\.microsoft\.com\//.test(final)) return /<title[^>]*>\s*[^|<\s]/i.test(body);   // a closed job there has no name in its title
   if (DEAD.test(body)) return false;
   if (x.src === 'claude') {                        // found by search: the page must be about this job
     const words = x.title.toLowerCase().split(/[^a-z]+/).filter(w => w.length > 4 && !/intern|summer/.test(w));
@@ -284,6 +286,7 @@ async function main() {
   log('candidates:', found.length, 'unique:', list.length);
   const ok = await pool(list, 16, alive);
   const dropped = list.filter((x, i) => !ok[i]);
+  dropped.sort((a, b) => (b.src === 'claude') - (a.src === 'claude'));
   list = list.filter((x, i) => ok[i]);
   log('links working:', list.length, 'dropped:', dropped.length);
   dropped.slice(0, 15).forEach(x => log('  dropped', x.src, x.co, '|', x.title, '|', x.url));
