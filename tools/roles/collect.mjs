@@ -20,7 +20,8 @@ import { writeFileSync } from 'node:fs';
 const SIMPLIFY = 'https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json';
 const SERVER = process.env.NOTES_SERVER || 'https://notes.4swvcfr6h8.workers.dev';
 const OUT = process.env.ROLES_OUT || '';            // also write the list to a file (for checking a run)
-const SWEEP = process.env.ROLES_SWEEP !== '0';
+// Claude's web search costs money on every run, so it is off (Sam's budget is $5 a month).
+const SWEEP = process.env.ROLES_SWEEP === '1';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36';
 
 // Companies worth checking by name even when Simplify has not linked them.
