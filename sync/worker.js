@@ -35,6 +35,39 @@ const TOOLS = [
   },
 ];
 
+// ----- Claude, within a monthly budget -----
+// Every call to Claude goes through here. The cost of each answer is worked
+// out from the usage the API reports and added to this month's total (KV
+// "spend:YYYY-MM", in dollars, UTC months). Once the total reaches BUDGET, no
+// more calls are made until next month. BUDGET sits below Sam's $5 a month
+// because the call that crosses the line still finishes.
+const MODEL = 'claude-haiku-5-5';
+const BUDGET = 4.5;
+function price(u) {
+  const read = u.cache_read_input_tokens || 0, write = u.cache_creation_input_tokens || 0, fresh = u.input_tokens || 0;
+  const long = read + write + fresh > 100000 ? 5 : 1;    // prompts over 100K tokens cost five times as much
+  const tokens = (fresh * 0.1 + write * 0.125 + read * 0.01 + (u.output_tokens || 0) * 0.5) * long / 1e6;
+  return tokens + ((u.server_tool_use || {}).web_search_requests || 0) * 0.01;
+}
+// Returns { status, body } with the API's JSON as text, or null if it could
+// not be reached. waitUntil: the cost is counted even if the browser leaves.
+function claude(env, ctx, payload, beta) {
+  const run = (async () => {
+    const month = 'spend:' + new Date().toISOString().slice(0, 7);
+    if ((+(await env.NOTES.get(month)) || 0) >= BUDGET) return { status: 429, body: '{"error":"this month\'s Claude budget is used up; it starts again on the 1st"}' };
+    const headers = { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21' };
+    if (beta) headers['anthropic-beta'] = beta;
+    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify({ model: MODEL, ...payload }) }).catch(() => null);
+    if (!r) return null;
+    const body = await r.text();
+    let u = null; try { u = JSON.parse(body).usage; } catch (e) {}
+    if (u) await env.NOTES.put(month, String((+(await env.NOTES.get(month)) || 0) + price(u)), { expirationTtl: 400 * 86400 });
+    return { status: r.status, body };
+  })();
+  ctx.waitUntil(run.catch(() => {}));
+  return run;
+}
+
 // ----- "apply": the daily internship list for the New York notebook -----
 // A GitHub Actions job in the site's repo (.github/workflows/roles.yml)
 // collects the list each morning and sends it here. It proves who it is with
@@ -75,10 +108,11 @@ async function saveRoles(env, body) {
   return roles.length;
 }
 // For big companies whose career sites the collector cannot read, Claude
-// searches the web. The collector then opens every link it returns and keeps
+// searches the web (off by default since it costs money on every run: the
+// collector only asks for it when ROLES_SWEEP=1). The collector then opens every link it returns and keeps
 // only those that lead to a live posting.
 const SWEEP_SYSTEM = 'You find open internship postings on company career sites. Report only postings you actually found in your search results, with the direct link to that one posting on the company\'s official careers site or its applicant tracking system (never a job board like LinkedIn, Indeed, Handshake or Glassdoor, and never a search page). If you are not sure a posting is real and open, leave it out. Answer with JSON only.';
-async function sweepRoles(env, body) {
+async function sweepRoles(env, ctx, body) {
   let o; try { o = JSON.parse(body); } catch (e) { return null; }
   const cos = (Array.isArray(o.companies) ? o.companies : []).slice(0, 12).map(c => String(c).slice(0, 60));
   if (!cos.length || !env.ANTHROPIC_API_KEY) return null;
@@ -88,13 +122,9 @@ async function sweepRoles(env, body) {
     'Reply with a JSON array and nothing else: [{"company": "...", "title": "exact posting title", "location": "City, ST", "url": "direct posting link", "term": "Summer 2027", "posted": "YYYY-MM-DD or empty"}]. Use [] if you found none.';
   let messages = [{ role: 'user', content: ask }], res = null;
   for (let turn = 0; turn < 4; turn++) {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
-      body: JSON.stringify({ model: 'claude-opus-5-5', max_tokens: 16000, system: SWEEP_SYSTEM, messages, tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 15 }], output_config: { effort: 'medium' }, fallbacks: 'default' }),
-    });
-    res = await r.json().catch(() => null);
-    if (!r.ok || !res) return null;
+    const r = await claude(env, ctx, { max_tokens: 16000, system: SWEEP_SYSTEM, messages, tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 15 }], output_config: { effort: 'medium' } });
+    if (!r || r.status !== 200) return null;
+    try { res = JSON.parse(r.body); } catch (e) { return null; }
     if (res.stop_reason !== 'pause_turn') break;
     messages = [...messages, { role: 'assistant', content: res.content }];
   }
@@ -133,20 +163,16 @@ async function headlines(env, s) {
   await env.NOTES.put(key, JSON.stringify(out));
   return out;
 }
-async function brief(env, items) {
+async function brief(env, ctx, items) {
   let had = null; try { had = JSON.parse(await env.NOTES.get('news:brief') || 'null'); } catch (e) {}
   if ((had && Date.now() - had.t < 6 * 3600e3) || !env.ANTHROPIC_API_KEY || !items.length) return had;
   const list = items.slice(0, 12).map(i => '- ' + i.title + (i.sum ? ': ' + i.sum : '')).join('\n');
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
-    body: JSON.stringify({
-      model: 'claude-opus-5-5', max_tokens: 1000, output_config: { effort: 'low' }, fallbacks: 'default',
-      system: 'You write a one-line morning news brief for a busy student. In your own words (never copy a headline), give the 3 most important things happening, separated by semicolons. At most 30 words. Plain text, no quotes, no lead-in.',
-      messages: [{ role: 'user', content: 'Today\'s top stories:\n' + list }],
-    }),
-  }).catch(() => null);
-  const d = r && r.ok ? await r.json().catch(() => null) : null;
+  const r = await claude(env, ctx, {
+    max_tokens: 1000, output_config: { effort: 'low' },
+    system: 'You write a one-line morning news brief for a busy student. In your own words (never copy a headline), give the 3 most important things happening, separated by semicolons. At most 30 words. Plain text, no quotes, no lead-in.',
+    messages: [{ role: 'user', content: 'Today\'s top stories:\n' + list }],
+  });
+  let d = null; try { d = r && r.status === 200 ? JSON.parse(r.body) : null; } catch (e) {}
   const text = d && d.stop_reason !== 'refusal' ? (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim() : '';
   if (!text) return had;
   const out = { t: Date.now(), text: text.slice(0, 300) };
@@ -170,7 +196,7 @@ async function sha(s) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const h = cors(req);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
     const reply = (body, status) => new Response(body, { status, headers: { ...h, 'Content-Type': 'application/json' } });
@@ -184,7 +210,7 @@ export default {
       const body = await req.text();
       if (body.length > 3_000_000) return reply('{}', 413);
       if (name === 'roles') { const n = await saveRoles(env, body); return n === false ? reply('{}', 400) : reply(JSON.stringify({ saved: n }), 200); }
-      const out = await sweepRoles(env, body);
+      const out = await sweepRoles(env, ctx, body);
       return out ? reply(JSON.stringify(out), 200) : reply('{"roles":[]}', 502);
     }
 
@@ -207,7 +233,7 @@ export default {
       const got = await headlines(env, s);
       if (!got) return reply('{"items":[]}', 502);
       const top = s === 'top' ? got : await headlines(env, 'top');
-      const b = await brief(env, (top && top.items) || []);
+      const b = await brief(env, ctx, (top && top.items) || []);
       return reply(JSON.stringify({ items: got.items, t: got.t, brief: b ? b.text : '' }), 200);
     }
     if (name === 'contacts') {
@@ -229,7 +255,6 @@ export default {
       let b; try { b = JSON.parse(raw); } catch (e) { return reply('{"error":"bad request"}', 400); }
       if (typeof b.system !== 'string' || !Array.isArray(b.messages) || !b.messages.length) return reply('{"error":"bad request"}', 400);
       const payload = {
-        model: 'claude-opus-5-5',
         max_tokens: 16000,
         system: b.system,
         messages: b.messages,
@@ -237,20 +262,10 @@ export default {
         thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
         output_config: { effort: 'medium' },
         cache_control: { type: 'ephemeral' },
-        fallbacks: 'default',
       };
       if (typeof b.container === 'string') payload.container = b.container;
-      const r = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-api-key': env.ANTHROPIC_API_KEY,
-          'anthropic-version': '2026-10-21',
-          'anthropic-beta': 'server-side-fallback-2026-07-01,thinking-binding-controls-2026-08-01',
-        },
-        body: JSON.stringify(payload),
-      });
-      return new Response(await r.text(), { status: r.status, headers: { ...h, 'Content-Type': 'application/json' } });
+      const r = await claude(env, ctx, payload, 'thinking-binding-controls-2026-08-01');
+      return r ? reply(r.body, r.status) : reply('{"error":"could not reach Claude"}', 502);
     }
     if (req.method === 'GET') {
       const v = await env.NOTES.get('book:' + name);
