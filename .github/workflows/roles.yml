@@ -10,6 +10,10 @@ on:
         description: 'Keep the list as a run file for one day (for checking)'
         type: boolean
         default: false
+      only_search:
+        description: 'Try only the paid big-name search and print what it finds (nothing is sent to the site)'
+        type: boolean
+        default: false
 permissions:
   contents: read
   id-token: write               # GitHub's signed identity token, which the notes server checks
@@ -26,6 +30,7 @@ jobs:
         with: { node-version: 22 }
       - run: node tools/roles/collect.mjs
         env:
+          ROLES_ONLY_SEARCH: ${{ inputs.only_search && '1' || '' }}
           ROLES_OUT: ${{ inputs.keep && 'roles.json' || '' }}
       - if: ${{ inputs.keep }}
         uses: actions/upload-artifact@v4

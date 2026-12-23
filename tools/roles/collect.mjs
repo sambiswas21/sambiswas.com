@@ -196,6 +196,7 @@ async function sweep(id, covered) {
     const d = await r.json().catch(() => null) || {}, text = d.text || '';
     let got = []; try { got = JSON.parse((/\[\s*(?:\{[\s\S]*\}\s*)?\](?=[\s`]*$)/.exec(text) || ['[]'])[0]); } catch (e) { log('sweep: could not read the answer'); }
     log(`sweep: ${got.length} found, ${d.searches} searches, $${(d.cost || 0).toFixed(3)}, ${d.stop}`);
+    if (process.env.ROLES_ONLY_SEARCH) got.forEach(j => log('  found', j && j.company, '|', j && j.title, '|', j && j.location, '|', j && j.url));
     if (!got.length) log('sweep: answer:', text.slice(-600));
     for (const j of got) if (j && typeof j.url === 'string' && /^https:\/\//.test(j.url)) offer('claude', String(j.company || ''), String(j.title || ''), [j.location], j.url, ms(j.posted), /2027/.test(j.term || ''));
   }
@@ -241,6 +242,13 @@ async function hash(s) { const b = await crypto.subtle.digest('SHA-256', new Tex
 
 async function main() {
   const t0 = Date.now();
+  if (process.env.ROLES_ONLY_SEARCH) {             // a quick try of the search alone
+    const id = await oidc(); if (!id) return log('no GitHub identity token');
+    await sweep(id, new Set());
+    const ok = await pool(found, 8, alive);
+    found.forEach((x, i) => log(ok[i] ? 'kept   ' : 'dropped', x.co, '|', x.title, '|', x.places.join('; '), '|', x.url));
+    return log('by source', stats);
+  }
   await simplify();
   await Promise.all([
     pool([...boards.gh], 12, greenhouse),
