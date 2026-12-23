@@ -8,10 +8,10 @@ jobs:
     steps:
       - run: |
           cat > c.mjs <<'X'
-          const UA='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36';
-          const DEAD=/no longer (available|accepting|open|active)|position (has been )?(filled|closed)|job (posting )?(is )?(closed|expired|not found)|this job (has|is) (expired|closed)|page (you|you're) looking for|404 not found|posting (has )?(closed|expired)/i;
-          for (const u of ['https://www.google.com/about/careers/applications/jobs/results/134770032394543814','https://apply.careers.microsoft.com/careers/job/1970393557004836','https://apply.careers.microsoft.com/api/pcsx/position_details?position_id=1970393557004836&domain=microsoft.com','https://jobs.uber.com/en/jobs/304983/','https://www.uber.com/global/en/careers/list/304983/']) {
-            try { const r=await fetch(u,{headers:{'user-agent':UA,accept:'text/html'}}); const t=await r.text(); const m=DEAD.exec(t);
-            console.log('RES',r.status,r.url,t.length,'| title:',(/<title[^>]*>([^<]*)/i.exec(t)||[])[1],'| dead:',m&&t.slice(Math.max(0,m.index-80),m.index+80).replace(/\s+/g,' '),'| words:',['product','manager','management','associate'].filter(w=>t.toLowerCase().includes(w)).join(),'| 2027:',t.includes('2027')); } catch(e){console.log('RES',u,e.message)} }
+          const H={'user-agent':'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131 Safari/537.36'};
+          const l=await fetch('https://apply.careers.microsoft.com/api/pcsx/search?domain=microsoft.com&query=intern&start=0&num=10&location=United%20States',{headers:H}).then(r=>r.json()).catch(e=>({e:e.message}));
+          const ps=(l.data&&l.data.positions)||[]; console.log('RES list',ps.length,JSON.stringify(ps[0]||l).slice(0,300));
+          for (const id of ['1970393557004836',...ps.slice(0,2).map(p=>p.id)]) { const t=await fetch('https://apply.careers.microsoft.com/careers/job/'+id,{headers:H}).then(r=>r.text());
+            console.log('RES',id,'title:',(/<title[^>]*>([^<]*)/i.exec(t)||[])[1],'| og:',(/og:title" content="([^"]*)/.exec(t)||[])[1],'| ld:',/JobPosting/.test(t),'| closed text:',(t.match(/Position Closed/g)||[]).length); }
           X
           node c.mjs
