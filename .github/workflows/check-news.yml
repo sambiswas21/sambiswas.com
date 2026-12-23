@@ -7,5 +7,11 @@ jobs:
     timeout-minutes: 3
     steps:
       - run: |
-          S=https://notes.4swvcfr6h8.workers.dev
-          for p in roles-search search roles-sweep roles nothing-here; do echo "live POST /$p: $(curl -s -m 15 -o /dev/null -w '%{http_code}' -X POST $S/$p)"; done
+          cat > c.mjs <<'X'
+          const UA='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36';
+          const DEAD=/no longer (available|accepting|open|active)|position (has been )?(filled|closed)|job (posting )?(is )?(closed|expired|not found)|this job (has|is) (expired|closed)|page (you|you're) looking for|404 not found|posting (has )?(closed|expired)/i;
+          for (const u of ['https://www.google.com/about/careers/applications/jobs/results/134770032394543814','https://apply.careers.microsoft.com/careers/job/1970393557004836','https://apply.careers.microsoft.com/api/pcsx/position_details?position_id=1970393557004836&domain=microsoft.com','https://jobs.uber.com/en/jobs/304983/','https://www.uber.com/global/en/careers/list/304983/']) {
+            try { const r=await fetch(u,{headers:{'user-agent':UA,accept:'text/html'}}); const t=await r.text(); const m=DEAD.exec(t);
+            console.log('RES',r.status,r.url,t.length,'| title:',(/<title[^>]*>([^<]*)/i.exec(t)||[])[1],'| dead:',m&&t.slice(Math.max(0,m.index-80),m.index+80).replace(/\s+/g,' '),'| words:',['product','manager','management','associate'].filter(w=>t.toLowerCase().includes(w)).join(),'| 2027:',t.includes('2027')); } catch(e){console.log('RES',u,e.message)} }
+          X
+          node c.mjs
