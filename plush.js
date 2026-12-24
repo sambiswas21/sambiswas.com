@@ -1,12 +1,12 @@
-// The ten plush friends behind "touch". All original characters: one
+// The eleven plush friends behind "touch". All original characters: one
 // signed-distance scene ray-marched on the GPU, then a second pass that
 // turns the picture into coloured text characters, like the knot.
 // touch.js opens the page and runs the shelf; this file only draws.
 (function () {
-  var NAMES = ['Pip', 'Clover', 'Biscuit', 'Ember', 'Guac', 'Butter', 'Bao', 'Olive', 'Nori', 'Dot'];
-  var KINDS = ['big-eared something', 'bunny', 'bear', 'dragon', 'avocado', 'toast', 'steamed bun', 'octopus', 'penguin', 'toadstool'];
-  var REACH = [.72, .7, .74, .74, .62, .5, 1.05, .86, .82, .8];      // how far forward the arms go round a friend
-  var GAP = [1.06, .88, .94, .9, .96, 1.0, 1.16, 1.06, .9, 1.3];   // how far from the middle each one stands in a hug
+  var NAMES = ['Pip', 'Clover', 'Biscuit', 'Ember', 'Guac', 'Butter', 'Bao', 'Olive', 'Nori', 'Dot', 'Aayu'];
+  var KINDS = ['big-eared something', 'bunny', 'bear', 'dragon', 'avocado', 'toast', 'steamed bun', 'octopus', 'penguin', 'toadstool', 'cloud unicorn'];
+  var REACH = [.72, .7, .74, .74, .62, .5, 1.05, .86, .82, .8, .74];      // how far forward the arms go round a friend
+  var GAP = [1.06, .88, .94, .9, .96, 1.0, 1.16, 1.06, .9, 1.3, .98];   // how far from the middle each one stands in a hug
   var RAMP = '.,-~:;=!*#%@';
 
   var SCENE = `#version 300 es
@@ -80,6 +80,17 @@ float map(vec3 p, float s, float h, float w){
     float f=min(length((q.xy-vec2(.27,.38))*vec2(1.,.9))-.36,length((p.xy-vec2(0,-.72))*vec2(1.,.88))-.6); C=mix(C,l,smoothstep(.03,-.03,f)*smoothstep(.1,.25,p.z));
     add(d,ell(p-vec3(0,.2,.8),vec3(.17,.1,.17)),o,.02); add(d,cap(p,vec3(0,1.12,0),vec3(.12,1.36,-.05),.06),c,.08); add(d,cap(p,vec3(-.02,1.1,0),vec3(-.12,1.3,-.02),.05),c,.08);
     arms(d,p,s,h,.7,-.42,c,.15); feet(d,p,.36,o,vec3(.27,.12,.38)); }
+  else if(id==10){ vec3 c=vec3(.95,.55,.67), l=vec3(1.,.86,.84);                  // Aayu: a pink unicorn with a cloud for a mane
+    float fl=.05*noi(p*8.); d=ell(p-vec3(0,.3,0),vec3(.9,.78,.78))-fl; C=c; add(d,ell(p-vec3(0,-.82,0),vec3(.72,.72,.62))-fl,mix(c,l,smoothstep(.5,.34,length((p.xy-vec2(0,-.86))*vec2(1.1,.9)))*step(0.,p.z)),.2);
+    add(d,ell(p-vec3(0,.0,.6),vec3(.46,.34,.27)),l,.08);
+    e=q-vec3(.74,.86,-.02); e.xy=R(-.75+w)*e.xy; add(d,ell(e-vec3(0,.18,0),vec3(.16,.33,.1)),mix(c,l,smoothstep(.02,.07,e.z)),.08);
+    e=p-vec3(.05,-.1,.84); e.xy=R(-.1+w)*e.xy; e.z+=.9*e.y*e.y; float tl=clamp(-e.y/.17,0.,1.); // a soft tongue: narrow at the mouth, round at the tip, curling down the chin
+    add(d,(length(vec3(e.x,e.y+.17*tl,e.z*2.))-mix(.075,.105,tl))*.6,vec3(.93,.36,.43)*(1.-.22*smoothstep(.022,.0,abs(e.x))*smoothstep(.95,.5,tl)),.012);
+    for(int k=0;k<9;k++){ float f=float(k), a=f*.4+.05; vec3 o=k<6?vec3(-.95*sin(a),.3+.82*cos(a),.12+.1*sin(f*2.)):vec3((f-7.)*.26+.1,1.0+.06*sin(f*3.),.3); // puffs over the head and down one side
+      vec3 m=.5+.5*cos(vec3(0,2.1,4.2)+f*.8+T*.5); add(d,length(p-o)-.25-.03*sin(f*2.3)-fl,mix(vec3(.72,.88,.95),vec3(.95,.9,.98),m.x)*mix(vec3(1),vec3(.9,1.,.93),m.y),.07); }
+    e=p-vec3(0,1.12,.3); float hy=clamp(e.y/.62,0.,1.); add(d,cap(e,vec3(0),vec3(0,.66,.12),.2-.15*hy)*.8,mix(vec3(.62,.5,.86),vec3(.93,.88,1.),smoothstep(-.2,.2,sin(e.y*32.+e.x*14.))),.02);
+    add(d,length(p-vec3(.72,-1.02,-.35))-.26-fl,vec3(.78,.88,.96),.06); add(d,length(p-vec3(.98,-.8,-.4))-.2-fl,vec3(.9,.9,.98),.06);
+    arms(d,p,s,h,.56,-.55,c,.17); feet(d,p,.38,mix(c,vec3(.62,.5,.86),smoothstep(.36,.42,p.z)),vec3(.24,.2,.32)); }
   else { vec3 c=vec3(.98,.93,.84), r=vec3(.80,.33,.29);                          // Dot: toadstool
     d=ell(p-vec3(0,-.5,0),vec3(.76,1.08,.7)); C=c; e=p-vec3(0,.36,0); float k=max(ell(e,vec3(1.3,1.02,1.16)),-(e.y+.02))-.09;
     vec3 n=normalize(e/vec3(1.3,1.02,1.16)); float sp=1.; sp=min(sp,distance(n,normalize(vec3(-.42,.5,.75)))/1.15); sp=min(sp,distance(n,normalize(vec3(.35,.8,.5)))); sp=min(sp,distance(n,normalize(vec3(.72,.26,.6)))/.9); sp=min(sp,distance(n,normalize(vec3(-.9,.25,.25)))); sp=min(sp,distance(n,normalize(vec3(-.35,.95,-.1)))); sp=min(sp,distance(n,normalize(vec3(.05,.2,.95)))/.7);
@@ -91,7 +102,7 @@ float scene(vec3 p){ float d=one(p,A0,A1); if(N>1){ vec3 c=C; float e=one(p,B0,B
 // eyes, cheeks, mouth, drawn on whichever plush this point is on
 vec4 fp(){ // eye x, eye y, size, mouth y
   if(id==0) return vec4(.40,.40,.135,.08); if(id==1) return vec4(.33,.38,.11,.1); if(id==2) return vec4(.36,.44,.11,.03); if(id==3) return vec4(.38,.50,.115,.06);
-  if(id==4) return vec4(.24,.52,.095,.3); if(id==5) return vec4(.34,.12,.11,-.12); if(id==6) return vec4(.38,-.12,.115,-.34); if(id==7) return vec4(.38,.22,.135,-.06); if(id==8) return vec4(.29,.42,.11,-9.); return vec4(.26,-.32,.10,-.54); }
+  if(id==4) return vec4(.24,.52,.095,.3); if(id==5) return vec4(.34,.12,.11,-.12); if(id==6) return vec4(.38,-.12,.115,-.34); if(id==7) return vec4(.38,.22,.135,-.06); if(id==8) return vec4(.29,.42,.11,-9.); if(id==10) return vec4(.38,.4,.125,-.02); return vec4(.26,-.32,.10,-.54); }
 void face(vec3 p, inout vec3 c, inout float gl, float g){
   if(p.z<.1) return; vec4 f=fp(); vec2 e=vec2(abs(p.x)-f.x,p.y-f.y); float r=f.z; vec3 ink=vec3(.13,.09,.09);
   c=mix(c,vec3(.97,.56,.55),.55*smoothstep(1.5,.2,length((e-vec2(r*1.35,-r*1.75))/vec2(r*1.2,r*.85))));
@@ -99,6 +110,8 @@ void face(vec3 p, inout vec3 c, inout float gl, float g){
   if(g<.6){ float m=smoothstep(1.06,.94,open); c=mix(c,ink,m); gl=m; vec2 hi=vec2(p.x-sign(p.x)*f.x+r*.3,p.y-f.y-r*.4); c=mix(c,vec3(1),smoothstep(.34,.26,length(hi)/r)*step(g,.25)); }
   else c=mix(c,ink,smoothstep(.012,-.006,arc));
   if(id==1||id==0||id==2){ float ny=id==2?.22:id==1?.2:.2; float n=length((p.xy-vec2(0,ny))*vec2(1.,1.35)); c=mix(c,id==2?ink:vec3(.86,.45,.45),smoothstep(.085,.07,n)); }
+  if(id==10) c=mix(c,vec3(.32,.09,.13),smoothstep(1.1,.85,length((p.xy-vec2(.03,-.085))/vec2(.135,.05))));   // the open mouth behind the tongue
+  if(id==10) c=mix(c,vec3(.75,.32,.42),smoothstep(.035,.025,length(vec2(abs(p.x)-.13,p.y-.13))));
   if(id==3){ c=mix(c,vec3(.6,.25,.2),smoothstep(.035,.025,length(vec2(abs(p.x)-.13,p.y-.24)))); }
   float mw=.13+.04*g; vec2 m=vec2(p.x,p.y-f.w); float md=max(abs(m.y-(m.x*m.x/mw-.05))-.016,abs(m.x)-mw); c=mix(c,ink,smoothstep(.01,-.006,md)*.9); }
 vec3 nrm(vec3 p){ vec2 e=vec2(.012,-.012); return normalize(e.xyy*scene(p+e.xyy)+e.yyx*scene(p+e.yyx)+e.yxy*scene(p+e.yxy)+e.xxx*scene(p+e.xxx)); }

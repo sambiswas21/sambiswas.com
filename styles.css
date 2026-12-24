@@ -346,12 +346,12 @@ input.sp-edit.sp-a { font: 300 15px "JetBrains Mono", monospace; text-align: rig
 .tg-art { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* the shelf of plush friends (v=54); --s is one pixel of a 1920 x 1080 page */
 .tg-shelf { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.tg-top, .tg-grid { width: calc(1500 * var(--s)); }
+.tg-top, .tg-grid { width: calc(1764 * var(--s)); }
 .tg-top { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: calc(34 * var(--s)); }
 .tg-top h2, .tg-one h2 { margin: 0; font-size: max(28px, calc(44 * var(--s))); font-weight: 300; font-style: italic; line-height: 1.1; }
 .tg-top .ws-back, .tg-one .ws-back { font-size: max(18px, calc(25 * var(--s))); }
-.tg-grid { display: grid; grid-template-columns: repeat(5, calc(284 * var(--s))); justify-content: space-between; row-gap: calc(38 * var(--s)); }
-.tg-tile { display: flex; flex-direction: column; align-items: center; min-width: 0; background: none; border: 0; padding: 0; color: rgba(236,235,232,.72); font: inherit; font-size: max(17px, calc(28 * var(--s))); line-height: 1.2; cursor: pointer; transition: color .2s; -webkit-tap-highlight-color: transparent; }
+.tg-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(38 * var(--s)) 0; }
+.tg-tile { flex: 0 0 calc(100% / 6); display: flex; flex-direction: column; align-items: center; min-width: 0; background: none; border: 0; padding: 0; color: rgba(236,235,232,.72); font: inherit; font-size: max(17px, calc(28 * var(--s))); line-height: 1.2; cursor: pointer; transition: color .2s; -webkit-tap-highlight-color: transparent; }
 .tg-tile:hover, .tg-tile:focus-visible { color: var(--fg); outline: none; }
 .tg-box { width: calc(300 * var(--s)); height: calc(300 * var(--s)); }
 .tg-dot { width: 11px; height: 10px; margin-top: 5px; opacity: 0; transition: opacity .6s; background: #e8837f; clip-path: path('M5.5 10C1 6.4 0 4.8 0 3a2.9 2.9 0 0 1 5.5-1.3A2.9 2.9 0 0 1 11 3c0 1.8-1 3.4-5.5 7z'); }
@@ -365,11 +365,11 @@ input.sp-edit.sp-a { font: 300 15px "JetBrains Mono", monospace; text-align: rig
 .tg-heart { position: absolute; left: 50%; top: 0; margin: 0; font: 500 max(7px, calc(12 * var(--s)))/1 "JetBrains Mono", monospace; color: #ff948e; opacity: 0; pointer-events: none; }
 @media (max-aspect-ratio: 4/5) {
   .tg-page { --s: min(calc(100vw / 700), calc(100svh / 1880)); }
-  .tg-top, .tg-grid { width: calc(640 * var(--s)); }
-  .tg-grid { grid-template-columns: repeat(2, calc(284 * var(--s))); row-gap: 0; }
+  .tg-top, .tg-grid { width: 92vw; }
+  .tg-grid { row-gap: 12px; }
   .tg-top { margin-bottom: 4px; }
-  .tg-box { width: min(42vw, calc((100svh - 280px) / 5)); height: min(42vw, calc((100svh - 280px) / 5)); }
-  .tg-tile { font-size: 17px; }
+  .tg-box { width: min(30vw, calc((100svh - 260px) / 4)); height: min(30vw, calc((100svh - 260px) / 4)); }
+  .tg-tile { flex-basis: 33.33%; font-size: 17px; }
 }
 
 /* ----- apply: the daily internship list in the New York notebook (v=45) ----- */

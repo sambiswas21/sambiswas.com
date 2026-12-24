@@ -1,5 +1,5 @@
 // "touch" in the footer is a small door: a password (checked against a
-// derived value, never stored in the code) opens a shelf of ten plush
+// derived value, never stored in the code) opens a shelf of eleven plush
 // friends drawn in coloured characters (plush.js). Click one and it opens;
 // click it and a twin drops in for a hug; click again and the twin floats off.
 // Note: the code is public, so this is a keepsake, not a vault.
@@ -112,7 +112,7 @@
     B = { unit: unit, cw: bw, ch: Math.round(bw * 1.68), hw: Math.min(W * d / 2 / unit, 3.1), hh: 0.54 * H * d / unit };
     fit = Math.min(1, W * d / 2 / unit / 2.65);
     stage.font(0, S.cw, S.ch); stage.font(1, B.cw, B.ch);
-    stage.picture(0, S.n * SS[0] * 5, S.m * SS[1] * 2);
+    stage.picture(0, S.n * SS[0] * 6, S.m * SS[1] * 2);
     tiles.forEach(function (t) { var r = t.box.getBoundingClientRect(), o = box.getBoundingClientRect(); t.x = (r.left - o.left + r.width / 2) * d; t.y = (r.top - o.top + r.height / 2) * d; t.was = -1; });
   }
   function shelfPose(i, on) {
@@ -130,7 +130,7 @@
     for (i = 0; i < tiles.length; i++) {
       t = tiles[i]; var on = i === hov && !cur && !calm();
       if (!on && t.was === 0) continue;                         // only the one under the pointer is redrawn
-      stage.march(0, (i % 5) * S.n * SS[0], (i / 5 | 0) * S.m * SS[1], S.n * SS[0], S.m * SS[1], { id: i, P: [shelfPose(i, on)], sx: sx, sy: sy, lift: 0.12, yaw: 0.16 });
+      stage.march(0, (i % 6) * S.n * SS[0], (i / 6 | 0) * S.m * SS[1], S.n * SS[0], S.m * SS[1], { id: i, T: on ? T : 0, P: [shelfPose(i, on)], sx: sx, sy: sy, lift: 0.12, yaw: 0.16 });
       t.was = on ? 1 : 0;
     }
     var p = cur && z > 0 ? poses() : null, n, m, cw, ch, u;
@@ -144,7 +144,7 @@
     for (i = 0; i < tiles.length; i++) {
       t = tiles[i]; var k = calm() ? 1 : ez((T - t0 - i * 0.07) / 0.7), a = k * off;
       t.dim = mx(t.dim === undefined ? 1 : t.dim, hov < 0 || hov === i || cur ? 1 : 0.72, 0.2);
-      if (!cur || cur.id !== i || !p) stage.print(0, (i % 5) * S.n * SS[0], (i / 5 | 0) * S.m * SS[1], SS, S.n, S.m, Math.round(t.x - S.n * S.cw / 2), Math.round(t.y - S.m * S.ch / 2 + 20 * dpr * (1 - k)), S.cw, S.ch, 0, a * t.dim);
+      if (!cur || cur.id !== i || !p) stage.print(0, (i % 6) * S.n * SS[0], (i / 6 | 0) * S.m * SS[1], SS, S.n, S.m, Math.round(t.x - S.n * S.cw / 2), Math.round(t.y - S.m * S.ch / 2 + 20 * dpr * (1 - k)), S.cw, S.ch, 0, a * t.dim);
       t.b.style.opacity = k;
     }
     shelf.style.opacity = off; shelf.style.pointerEvents = cur ? 'none' : '';
