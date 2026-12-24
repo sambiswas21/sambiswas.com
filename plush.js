@@ -1,12 +1,12 @@
-// The eleven plush friends behind "touch". All original characters: one
+// The twelve plush friends behind "touch". All original characters: one
 // signed-distance scene ray-marched on the GPU, then a second pass that
 // turns the picture into coloured text characters, like the knot.
 // touch.js opens the page and runs the shelf; this file only draws.
 (function () {
-  var NAMES = ['Pip', 'Clover', 'Biscuit', 'Ember', 'Guac', 'Butter', 'Bao', 'Olive', 'Nori', 'Dot', 'Aayu'];
-  var KINDS = ['big-eared something', 'bunny', 'bear', 'dragon', 'avocado', 'toast', 'steamed bun', 'octopus', 'penguin', 'toadstool', 'cloud unicorn'];
-  var REACH = [.72, .7, .74, .74, .62, .5, 1.05, .86, .82, .8, .74];      // how far forward the arms go round a friend
-  var GAP = [1.06, .88, .94, .9, .96, 1.0, 1.16, 1.06, .9, 1.3, .98];   // how far from the middle each one stands in a hug
+  var NAMES = ['Pip', 'Clover', 'Biscuit', 'Ember', 'Guac', 'Butter', 'Bao', 'Olive', 'Nori', 'Dot', 'Aayu', 'Santa Mouse'];
+  var KINDS = ['big-eared something', 'bunny', 'bear', 'dragon', 'avocado', 'toast', 'steamed bun', 'octopus', 'penguin', 'toadstool', 'cloud unicorn', 'mouse in a santa hat'];
+  var REACH = [.72, .7, .74, .74, .62, .5, 1.05, .86, .82, .8, .74, .76];      // how far forward the arms go round a friend
+  var GAP = [1.06, .88, .94, .9, .96, 1.0, 1.16, 1.06, .9, 1.3, .98, 1.0];   // how far from the middle each one stands in a hug
   var RAMP = '.,-~:;=!*#%@';
 
   var SCENE = `#version 300 es
@@ -91,6 +91,15 @@ float map(vec3 p, float s, float h, float w){
     e=p-vec3(0,1.12,.3); float hy=clamp(e.y/.62,0.,1.); add(d,cap(e,vec3(0),vec3(0,.66,.12),.2-.15*hy)*.8,mix(vec3(.62,.5,.86),vec3(.93,.88,1.),smoothstep(-.2,.2,sin(e.y*32.+e.x*14.))),.02);
     add(d,length(p-vec3(.72,-1.02,-.35))-.26-fl,vec3(.78,.88,.96),.06); add(d,length(p-vec3(.98,-.8,-.4))-.2-fl,vec3(.9,.9,.98),.06);
     arms(d,p,s,h,.56,-.55,c,.17); feet(d,p,.38,mix(c,vec3(.62,.5,.86),smoothstep(.36,.42,p.z)),vec3(.24,.2,.32)); }
+  else if(id==11){ vec3 c=vec3(.74,.60,.48), l=vec3(.98,.90,.79), k=vec3(.95,.66,.66), r=vec3(.86,.16,.17), t=vec3(.99,.97,.93), g=vec3(.22,.52,.33); // Santa Mouse
+    d=ell(p-vec3(0,.3,0),vec3(.86,.74,.76)); C=c; add(d,ell(p-vec3(0,-.84,0),vec3(.7,.7,.6)),mix(c,l,smoothstep(.5,.36,length((p.xy-vec2(0,-.92))*vec2(1.1,.9)))*step(0.,p.z)),.2);
+    e=q-vec3(.9,.66,-.08); e.xy=R(w)*e.xy; add(d,ell(e,vec3(.36,.38,.11)),mix(c,k,smoothstep(.02,.07,e.z)*smoothstep(.29,.23,length(e.xy))),.06);
+    add(d,ell(p-vec3(0,.08,.66),vec3(.34,.23,.32)),l,.12); add(d,length(p-vec3(0,.2,.97))-.085,vec3(.93,.42,.46),.02);
+    vec3 nk=p-vec3(0,-.32,.02); add(d,length(vec2(length(nk.xz)-.56,nk.y))-.12,g,.03); add(d,rbox(p-vec3(.24,-.62,.6),vec3(.11,.26,.05),.05),mix(g,l,step(p.y,-.78)),.03);   // scarf
+    add(d,min(cap(p,vec3(-.3,-1.32,-.4),vec3(-1.02,-1.34,-.3),.065),cap(p,vec3(-1.02,-1.34,-.3),vec3(-1.2,-.88+w,-.3),.055)),k,.05);
+    e=p-vec3(0,.93,0); e.xy=R(.1)*e.xy; add(d,ell(e-vec3(0,.12,0),vec3(.58,.42,.54)),r,.03); add(d,cap(e,vec3(.04,.36,0),vec3(.34,.68,0),.24),r,.16); add(d,cap(e,vec3(.36,.68,0),vec3(.8,.46+w,.12),.13),r,.12);   // the hat, tip flopped over
+    float fz=.05*noi(p*10.); add(d,length(vec2(length(e.xz*vec2(1.,1.06))-.56,e.y+.02))-.12-fz,t,.02); add(d,length(e-vec3(.92,.3+w,.16))-.17-fz,t,.02);
+    arms(d,p,s,h,.56,-.56,c,.15); feet(d,p,.36,k,vec3(.22,.14,.36)); }
   else { vec3 c=vec3(.98,.93,.84), r=vec3(.80,.33,.29);                          // Dot: toadstool
     d=ell(p-vec3(0,-.5,0),vec3(.76,1.08,.7)); C=c; e=p-vec3(0,.36,0); float k=max(ell(e,vec3(1.3,1.02,1.16)),-(e.y+.02))-.09;
     vec3 n=normalize(e/vec3(1.3,1.02,1.16)); float sp=1.; sp=min(sp,distance(n,normalize(vec3(-.42,.5,.75)))/1.15); sp=min(sp,distance(n,normalize(vec3(.35,.8,.5)))); sp=min(sp,distance(n,normalize(vec3(.72,.26,.6)))/.9); sp=min(sp,distance(n,normalize(vec3(-.9,.25,.25)))); sp=min(sp,distance(n,normalize(vec3(-.35,.95,-.1)))); sp=min(sp,distance(n,normalize(vec3(.05,.2,.95)))/.7);
@@ -102,7 +111,7 @@ float scene(vec3 p){ float d=one(p,A0,A1); if(N>1){ vec3 c=C; float e=one(p,B0,B
 // eyes, cheeks, mouth, drawn on whichever plush this point is on
 vec4 fp(){ // eye x, eye y, size, mouth y
   if(id==0) return vec4(.40,.40,.135,.08); if(id==1) return vec4(.33,.38,.11,.1); if(id==2) return vec4(.36,.44,.11,.03); if(id==3) return vec4(.38,.50,.115,.06);
-  if(id==4) return vec4(.24,.52,.095,.3); if(id==5) return vec4(.34,.12,.11,-.12); if(id==6) return vec4(.38,-.12,.115,-.34); if(id==7) return vec4(.38,.22,.135,-.06); if(id==8) return vec4(.29,.42,.11,-9.); if(id==10) return vec4(.38,.4,.125,-.02); return vec4(.26,-.32,.10,-.54); }
+  if(id==4) return vec4(.24,.52,.095,.3); if(id==5) return vec4(.34,.12,.11,-.12); if(id==6) return vec4(.38,-.12,.115,-.34); if(id==7) return vec4(.38,.22,.135,-.06); if(id==8) return vec4(.29,.42,.11,-9.); if(id==10) return vec4(.38,.4,.125,-.02); if(id==11) return vec4(.36,.42,.115,.02); return vec4(.26,-.32,.10,-.54); }
 void face(vec3 p, inout vec3 c, inout float gl, float g){
   if(p.z<.1) return; vec4 f=fp(); vec2 e=vec2(abs(p.x)-f.x,p.y-f.y); float r=f.z; vec3 ink=vec3(.13,.09,.09);
   c=mix(c,vec3(.97,.56,.55),.55*smoothstep(1.5,.2,length((e-vec2(r*1.35,-r*1.75))/vec2(r*1.2,r*.85))));

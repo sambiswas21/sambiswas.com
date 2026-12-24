@@ -1,5 +1,5 @@
 // "touch" in the footer is a small door: a password (checked against a
-// derived value, never stored in the code) opens a shelf of eleven plush
+// derived value, never stored in the code) opens a shelf of twelve plush
 // friends drawn in coloured characters (plush.js). Click one and it opens;
 // click it and a twin drops in for a hug; click again and the twin floats off.
 // Note: the code is public, so this is a keepsake, not a vault.
